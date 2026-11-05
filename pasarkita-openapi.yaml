@@ -1,0 +1,4496 @@
+openapi: 3.0.3
+info:
+  title: PasarKita API
+  version: 1.0.0
+  description: |
+    **Kontrak API untuk PasarKita** — platform pengelolaan pasar (pengunjung, pedagang, pengurus UPT).
+
+    > ⚠️ **Asal kontrak ini.** Berkas `dist_v2.zip` hanyalah build frontend (Vue 3 + Vite + PWA) yang **tidak memiliki satu pun panggilan HTTP**:
+    > seluruh data berasal dari store *in-memory* mock (`reactive`) dan sesi disimpan di `localStorage["pk_user"]`.
+    > Karena itu seluruh endpoint di bawah **diturunkan dari operasi baca/tulis pada store mock** di tiap halaman (lihat `x-fe-module`).
+    > Operasi yang tidak ada di FE tetapi dibutuhkan agar alurnya utuh diberi `x-source: inferred`; sisanya `x-source: frontend`.
+
+    ## Konvensi
+    - Base path `/api/v1`, JSON UTF-8, waktu ISO 8601 (UTC), uang **integer Rupiah**. (FE sekarang mencampur string tanggal lokal seperti `"2 Nov 2026"` dengan ISO — kontrak memakai ISO.)
+    - Auth: `Authorization: Bearer <JWT>`. Peran: `PEDAGANG`, `PETUGAS`, `UPT`. Selain endpoint `/public/*` & `/auth/*`, akun harus berstatus `VERIFIED`.
+    - Daftar berpaginasi → `{ "data": [...], "meta": {page,pageSize,totalItems,totalPages}, "summary"?: {...} }`; daftar tanpa paginasi → `{ "data": [...] }`; resource tunggal dikembalikan langsung.
+    - Error → `{ "code", "message", "errors"?: [{field,message}] }`.
+    - Nama field & nilai enum **dipertahankan sama dengan FE** (`nama`, `kode`, `barang`, `MENUNGGU`, `AVAILABLE`, `Tinggi`, ...). Singkatan yang kriptik pada store FE diperjelas:
+      `kat→kategori`, `lok→lokasi(+detailLokasi)`, `desk→deskripsi`, `urgUser→urgensiPelapor`, `urgSistem→urgensiSistem`, `tgl→tanggal/diajukanPada`, `progres.t→tanggal`, `progres.txt→catatan`, `komentar.txt→teks`, `foto(base64)→fotoUrl` (via `/uploads`), `milik→OwnedStall`, `retribusiTagihan→Invoice`, `pengajuan→StallApplication`, `registrasi→Registration`, `tiket→Ticket`, `cluster→TicketCluster`.
+    - Pencarian `q` selalu case-insensitive (locale `id`).
+
+    ## Matriks akses (dari `Aa` + router guard di FE)
+    | Area | PEDAGANG | PETUGAS | UPT |
+    |---|:--:|:--:|:--:|
+    | Publik: beranda, peta, pencarian | ✔ | ✔ | ✔ |
+    | Akun (`/me`) | ✔ | ✔ | ✔ |
+    | Verifikasi registrasi, Master retribusi, Master lapak | – | – | ✔ |
+    | Approval lapak, Menunggu/Riwayat pembayaran, Komoditas, Harga harian, Pengumuman, Dashboard kerusakan, Clustering tiket | – | ✔ | ✔ |
+    | Pengajuan/Perpanjangan/Riwayat, Pembayaran, Profil usaha, Lapor kerusakan, Tiket saya | ✔ | – | – |
+
+    ## Siklus status
+    - **Registrasi:** `PENDING → APPROVED` atau `PENDING → KOREKSI → (kirim ulang) → PENDING`.
+    - **Pengajuan lapak:** `MENUNGGU → DISETUJUI → SELESAI`; cabang `DITOLAK`, `DIBATALKAN` (oleh pemohon, hanya dari MENUNGGU), `GAGAL_DIBAYAR` (tagihan EXPIRED).
+    - **Tagihan:** `MENUNGGU → SELESAI | EXPIRED`. Tipe `baru`/`perpanjang`: batas bayar +3 hari sejak persetujuan; lewat batas ⇒ EXPIRED, pengajuan ⇒ GAGAL_DIBAYAR, hold lapak dilepas (*job terjadwal di server*). Tipe `layanan`: periode tgl 1–5 tiap bulan, **tidak** EXPIRED melainkan berdenda 0,1%/hari.
+    - **Tiket:** `BARU → PROSES → SELESAI`; tiket mirip ⇒ `KLASTER → (GABUNG) DIGABUNG | (PISAH) BARU`.
+  contact:
+    name: Tim PasarKita
+servers:
+- url: https://api.pasarkita.example/api/v1
+  description: Production (placeholder)
+- url: http://localhost:8080/api/v1
+  description: Local
+tags:
+- name: Auth
+  description: Registrasi, login, reset kata sandi (modul `auth`).
+- name: IAM
+  description: Akun saya & verifikasi registrasi (modul `iam`).
+- name: Info Pasar
+  description: Master retribusi, komoditas, harga harian, pengumuman (modul `info`) + data publik.
+- name: Stall
+  description: Master lapak, kepemilikan, pengajuan & perpanjangan (modul `stall`).
+- name: Payment
+  description: Tagihan, pembayaran QR/offline, riwayat (modul `payment`).
+- name: Maintenance
+  description: Laporan kerusakan, progres, klaster tiket (modul `maintenance`).
+- name: Upload
+  description: Unggah berkas gambar.
+security:
+- bearerAuth: []
+paths:
+  /auth/register:
+    post:
+      tags:
+      - Auth
+      summary: Daftar akun baru
+      operationId: register
+      description: |-
+        Mendaftarkan PEDAGANG / PETUGAS / UPT. Akun dibuat dengan status `PENDING` dan menunggu verifikasi UPT (maks. 3 hari kerja). Validasi: NIK 16 digit; WA `^08\d{8,12}$`; password ≥ 8 karakter + 1 karakter spesial. Dokumen pendukung bergantung pada `role`.
+
+        **Akses:** publik (tanpa token)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: Pendaftaran diterima.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Registration'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+      security: []
+      x-fe-module: auth/RegisterPage
+      x-source: frontend
+  /auth/login:
+    post:
+      tags:
+      - Auth
+      summary: Masuk dengan NIK & kata sandi
+      operationId: login
+      description: |-
+        Akun berstatus PENDING/KOREKSI tetap mendapat token (terbatas) agar dapat melihat `/status-verifikasi`; semua endpoint lain mengembalikan 403 sampai VERIFIED.
+
+        **Akses:** publik (tanpa token)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+            example:
+              nik: '3273010101900003'
+              password: S3cret!pass
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+      security: []
+      x-fe-module: auth/LoginPage
+      x-source: frontend
+  /auth/logout:
+    post:
+      tags:
+      - Auth
+      summary: Keluar
+      operationId: logout
+      description: '**Akses:** semua pengguna terverifikasi'
+      responses:
+        '204':
+          description: Token dicabut.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+      x-fe-module: AppShell
+      x-source: frontend
+  /auth/refresh:
+    post:
+      tags:
+      - Auth
+      summary: Perbarui access token
+      operationId: refreshToken
+      description: |-
+        Tidak ada di FE (sesi FE hanya menyimpan objek user di localStorage). Disarankan untuk JWT berumur pendek.
+
+        **Akses:** publik (tanpa token)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                refreshToken:
+                  type: string
+              required:
+              - refreshToken
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+      security: []
+      x-source: inferred
+  /auth/password-reset/request:
+    post:
+      tags:
+      - Auth
+      summary: Minta OTP reset kata sandi (WhatsApp)
+      operationId: passwordResetRequest
+      description: |-
+        Mengirim OTP ke nomor WhatsApp terdaftar. Selalu 202 (tidak membocorkan apakah NIK terdaftar). OTP hardcode `123456` di FE demo **harus dihapus**.
+
+        **Akses:** publik (tanpa token)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                nik:
+                  type: string
+                  pattern: ^\d{16}$
+              required:
+              - nik
+      responses:
+        '202':
+          description: Permintaan diterima.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+      security: []
+      x-fe-module: auth/ResetPassword
+      x-source: frontend
+  /auth/password-reset/verify:
+    post:
+      tags:
+      - Auth
+      summary: Verifikasi OTP
+      operationId: passwordResetVerify
+      description: '**Akses:** publik (tanpa token)'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                nik:
+                  type: string
+                  pattern: ^\d{16}$
+                otp:
+                  type: string
+                  example: '123456'
+                  minLength: 6
+                  maxLength: 6
+              required:
+              - nik
+              - otp
+      responses:
+        '200':
+          description: OTP cocok; gunakan `resetToken` di langkah berikut.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  resetToken:
+                    type: string
+                  expiresIn:
+                    type: integer
+                    example: 600
+                required:
+                - resetToken
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+      security: []
+      x-fe-module: auth/ResetPassword
+      x-source: frontend
+  /auth/password-reset/confirm:
+    post:
+      tags:
+      - Auth
+      summary: Tetapkan kata sandi baru
+      operationId: passwordResetConfirm
+      description: '**Akses:** publik (tanpa token)'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                resetToken:
+                  type: string
+                password:
+                  type: string
+                  format: password
+                  minLength: 8
+                  description: ≥ 8 karakter + 1 karakter spesial.
+              required:
+              - resetToken
+              - password
+      responses:
+        '204':
+          description: Kata sandi diganti.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+      security: []
+      x-fe-module: auth/ResetPassword
+      x-source: frontend
+  /me:
+    get:
+      tags:
+      - IAM
+      summary: Profil & status verifikasi saya
+      operationId: getMe
+      description: |-
+        Boleh dipanggil walau status belum VERIFIED.
+
+        **Akses:** semua pengguna terverifikasi
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+      x-fe-module: auth/VerificationStatus, iam/AccountPage
+      x-source: frontend
+    patch:
+      tags:
+      - IAM
+      summary: Ubah profil / kata sandi
+      operationId: updateMe
+      description: |-
+        Perubahan `nama` memperbarui nama pada data terkait (tiket, pengajuan, tagihan, kepemilikan).
+
+        **Akses:** semua pengguna terverifikasi
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProfileRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+      x-fe-module: iam/AccountPage
+      x-source: frontend
+  /me/registration:
+    put:
+      tags:
+      - IAM
+      summary: Kirim ulang pendaftaran setelah koreksi
+      operationId: resubmitRegistration
+      description: |-
+        Dipakai pemohon berstatus KOREKSI untuk memperbaiki dokumen.
+
+        **Akses:** semua pengguna terverifikasi
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                fotoKtp:
+                  type: string
+                  format: binary
+                dokumenPendukung:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Registration'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+      x-source: inferred
+  /registrations:
+    get:
+      tags:
+      - IAM
+      summary: Daftar registrasi untuk verifikasi
+      operationId: listRegistrations
+      description: |-
+        `q` mencari pada nama, NIK, dan nama peran.
+
+        **Akses:** UPT
+      parameters:
+      - name: status
+        in: query
+        schema:
+          type: array
+          items:
+            $ref: '#/components/schemas/RegistrationStatus'
+        description: Multi nilai (comma-separated). Antrean = PENDING,KOREKSI; riwayat = APPROVED.
+        required: false
+      - $ref: '#/components/parameters/Q'
+      - name: role
+        in: query
+        schema:
+          $ref: '#/components/schemas/Role'
+        required: false
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Registration'
+                  meta:
+                    $ref: '#/components/schemas/PageMeta'
+                  summary:
+                    type: object
+                    properties:
+                      pending:
+                        type: integer
+                      koreksi:
+                        type: integer
+                      approved:
+                        type: integer
+                required:
+                - data
+                - meta
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+      x-roles:
+      - UPT
+      x-fe-module: iam/VerifikasiUser
+      x-source: frontend
+  /registrations/{id}/approve:
+    post:
+      tags:
+      - IAM
+      summary: Setujui registrasi
+      operationId: approveRegistration
+      description: |-
+        Set status APPROVED (user → VERIFIED), simpan verifikator & `disetujuiPada`, kosongkan alasan.
+
+        **Akses:** UPT
+      parameters:
+      - name: id
+        in: path
+        schema:
+          type: integer
+          format: int64
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Registration'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+      x-roles:
+      - UPT
+      x-fe-module: iam/VerifikasiUser
+      x-source: frontend
+  /registrations/{id}/request-correction:
+    post:
+      tags:
+      - IAM
+      summary: Kembalikan registrasi untuk dikoreksi
+      operationId: requestRegistrationCorrection
+      description: |-
+        Alasan wajib ≥ 8 karakter. Status → KOREKSI.
+
+        **Akses:** UPT
+      parameters:
+      - name: id
+        in: path
+        schema:
+          type: integer
+          format: int64
+        required: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestCorrectionRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Registration'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+      x-roles:
+      - UPT
+      x-fe-module: iam/VerifikasiUser
+      x-source: frontend
+  /fee-components:
+    get:
+      tags:
+      - Info Pasar
+      summary: Daftar komponen retribusi
+      operationId: listFeeComponents
+      description: '**Akses:** UPT'
+      parameters:
+      - $ref: '#/components/parameters/Q'
+      - name: jenis
+        in: query
+        schema:
+          $ref: '#/components/schemas/FeeKind'
+        required: false
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/FeeComponent'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+      x-roles:
+      - UPT
+      x-fe-module: info/BiayaRetribusi
+      x-source: frontend
+    post:
+      tags:
+      - Info Pasar
+      summary: Tambah komponen retribusi
+      operationId: createFeeComponent
+      description: '**Akses:** UPT'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FeeComponentInput'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeeComponent'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+      x-roles:
+      - UPT
+      x-fe-module: info/BiayaRetribusi
+      x-source: frontend
+  /fee-components/{id}:
+    put:
+      tags:
+      - Info Pasar
+      summary: Ubah komponen retribusi
+      operationId: updateFeeComponent
+      description: '**Akses:** UPT'
+      parameters:
+      - name: id
+        in: path
+        schema:
+          type: integer
+          format: int64
+        required: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FeeComponentInput'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeeComponent'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+      x-roles:
+      - UPT
+      x-fe-module: info/BiayaRetribusi
+      x-source: frontend
+    delete:
+      tags:
+      - Info Pasar
+      summary: Hapus komponen retribusi
+      operationId: deleteFeeComponent
+      description: '**Akses:** UPT'
+      parameters:
+      - name: id
+        in: path
+        schema:
+          type: integer
+          format: int64
+        required: true
+      responses:
+        '204':
+          description: Terhapus.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+      x-roles:
+      - UPT
+      x-fe-module: info/BiayaRetribusi
+      x-source: frontend
+  /commodity-categories:
+    get:
+      tags:
+      - Info Pasar
+      summary: Daftar kategori komoditas
+      operationId: listCommodityCategories
+      description: '**Akses:** UPT, PETUGAS'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CommodityCategory'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+      x-roles:
+      - UPT
+      - PETUGAS
+      x-fe-module: info/Komoditas, info/HargaHarian
+      x-source: frontend
+    post:
+      tags:
+      - Info Pasar
+      summary: Tambah kategori
+      operationId: createCommodityCategory
+      description: |-
+        Nama kategori unik (case-insensitive).
+
+        **Akses:** UPT, PETUGAS
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CategoryInput'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommodityCategory'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+      x-roles:
+      - UPT
+      - PETUGAS
+      x-fe-module: info/Komoditas
+      x-source: frontend
+  /commodity-categories/{id}:
+    put:
+      tags:
+      - Info Pasar
+      summary: Ubah nama kategori
+      operationId: updateCommodityCategory
+      description: '**Akses:** UPT, PETUGAS'
+      parameters:
+      - name: id
+        in: path
+        schema:
+          type: integer
+          format: int64
+        required: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CategoryInput'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommodityCategory'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+      x-roles:
+      - UPT
+      - PETUGAS
+      x-fe-module: info/Komoditas
+      x-source: frontend
+    delete:
+      tags:
+      - Info Pasar
+      summary: Hapus kategori
+      operationId: deleteCommodityCategory
+      description: |-
+        Katalog harus menyisakan ≥ 1 kategori. Bila kategori masih punya komoditas, `penggantiId` wajib: komoditas dipindahkan ke kategori pengganti.
+
+        **Akses:** UPT, PETUGAS
+      parameters:
+      - name: id
+        in: path
+        schema:
+          type: integer
+          format: int64
+        required: true
+      - name: penggantiId
+        in: query
+        schema:
+          type: integer
+          format: int64
+        description: Kategori pengganti (wajib bila masih ada komoditas).
+        required: false
+      responses:
+        '204':
+          description: Terhapus.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+      x-roles:
+      - UPT
+      - PETUGAS
+      x-fe-module: info/Komoditas
+      x-source: frontend
+  /commodities:
+    get:
+      tags:
+      - Info Pasar
+      summary: Daftar komoditas
+      operationId: listCommodities
+      description: |-
+        `q` mencari pada nama dan kategori.
+
+        **Akses:** UPT, PETUGAS
+      parameters:
+      - $ref: '#/components/parameters/Q'
+      - name: kategoriId
+        in: query
+        schema:
+          type: integer
+          format: int64
+        required: false
+      - $ref: '#/components/parameters/Page'
+      - name: pageSize
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 8
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Commodity'
+                  meta:
+                    $ref: '#/components/schemas/PageMeta'
+                required:
+                - data
+                - meta
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+      x-roles:
+      - UPT
+      - PETUGAS
+      x-fe-module: info/Komoditas, info/HargaHarian
+      x-source: frontend
+    post:
+      tags:
+      - Info Pasar
+      summary: Tambah komoditas
+      operationId: createCommodity
+      description: '**Akses:** UPT, PETUGAS'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommodityInput'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Commodity'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+      x-roles:
+      - UPT
+      - PETUGAS
+      x-fe-module: info/Komoditas
+      x-source: frontend
+  /commodities/{id}:
+    put:
+      tags:
+      - Info Pasar
+      summary: Ubah komoditas
+      operationId: updateCommodity
+      description: '**Akses:** UPT, PETUGAS'
+      parameters:
+      - name: id
+        in: path
+        schema:
+          type: integer
+          format: int64
+        required: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommodityInput'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Commodity'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+      x-roles:
+      - UPT
+      - PETUGAS
+      x-fe-module: info/Komoditas
+      x-source: frontend
+    delete:
+      tags:
+      - Info Pasar
+      summary: Hapus komoditas
+      operationId: deleteCommodity
+      description: '**Akses:** UPT, PETUGAS'
+      parameters:
+      - name: id
+        in: path
+        schema:
+          type: integer
+          format: int64
+        required: true
+      responses:
+        '204':
+          description: Terhapus.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+      x-roles:
+      - UPT
+      - PETUGAS
+      x-fe-module: info/Komoditas
+      x-source: frontend
+  /prices/daily:
+    get:
+      tags:
+      - Info Pasar
+      summary: Penawaran harga harian per komoditas
+      operationId: listDailyPrices
+      description: '**Akses:** UPT, PETUGAS'
+      parameters:
+      - $ref: '#/components/parameters/Q'
+      - name: kategoriId
+        in: query
+        schema:
+          type: integer
+          format: int64
+        required: false
+      - name: tanggal
+        in: query
+        schema:
+          type: string
+          format: date
+        description: 'Default: hari ini.'
+        required: false
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DailyPrice'
+                  summary:
+                    $ref: '#/components/schemas/DailyPriceSummary'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+      x-roles:
+      - UPT
+      - PETUGAS
+      x-fe-module: info/HargaHarian
+      x-source: frontend
+  /prices/daily/{komoditasId}/offers:
+    post:
+      tags:
+      - Info Pasar
+      summary: Catat penawaran harga dari lapak
+      operationId: addPriceOffer
+      description: |-
+        Menambah penawaran dan mereset `hargaFinal` komoditas menjadi null.
+
+        **Akses:** UPT, PETUGAS
+      parameters:
+      - name: komoditasId
+        in: path
+        schema:
+          type: integer
+          format: int64
+        required: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PriceOfferInput'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DailyPrice'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+      x-roles:
+      - UPT
+      - PETUGAS
+      x-fe-module: info/HargaHarian
+      x-source: frontend
+  /prices/daily/{komoditasId}/finalize:
+    post:
+      tags:
+      - Info Pasar
+      summary: Finalisasi rata-rata satu komoditas
+      operationId: finalizeDailyPrice
+      description: |-
+        `hargaFinal = round(rata-rata penawaran)`. 422 bila belum ada penawaran.
+
+        **Akses:** UPT, PETUGAS
+      parameters:
+      - name: komoditasId
+        in: path
+        schema:
+          type: integer
+          format: int64
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DailyPrice'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+      x-roles:
+      - UPT
+      - PETUGAS
+      x-fe-module: info/HargaHarian
+      x-source: frontend
+  /prices/daily/finalize-all:
+    post:
+      tags:
+      - Info Pasar
+      summary: Finalisasi semua komoditas yang menunggu
+      operationId: finalizeAllDailyPrices
+      description: |-
+        422 bila tidak ada yang dapat difinalisasi.
+
+        **Akses:** UPT, PETUGAS
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FinalizeAllResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+      x-roles:
+      - UPT
+      - PETUGAS
+      x-fe-module: info/HargaHarian
+      x-source: frontend
+  /public/prices:
+    get:
+      tags:
+      - Info Pasar
+      summary: Harga & tren komoditas (publik)
+      operationId: listPublicPrices
+      description: |-
+        Dipakai Beranda (maks. 8 baris) dan halaman Riwayat harga. `trend` berisi harga final harian terurut lama→baru.
+
+        **Akses:** publik (tanpa token)
+      parameters:
+      - $ref: '#/components/parameters/Q'
+      - name: kategoriId
+        in: query
+        schema:
+          type: integer
+          format: int64
+        required: false
+      - name: days
+        in: query
+        schema:
+          type: integer
+          minimum: 2
+          maximum: 31
+          default: 7
+        required: false
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+        required: false
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PriceHistoryItem'
+                required:
+                - data
+      security: []
+      x-fe-module: public/PublicHome, info/RiwayatHarga
+      x-source: frontend
+  /public/announcements:
+    get:
+      tags:
+      - Info Pasar
+      summary: Pengumuman yang sedang tayang (publik)
+      operationId: listPublicAnnouncements
+      description: '**Akses:** publik (tanpa token)'
+      parameters:
+      - name: tag
+        in: query
+        schema:
+          $ref: '#/components/schemas/AnnouncementTag'
+        required: false
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Announcement'
+                required:
+                - data
+      security: []
+      x-fe-module: public/PublicHome
+      x-source: frontend
+  /announcements:
+    get:
+      tags:
+      - Info Pasar
+      summary: 'Kelola: semua pengumuman'
+      operationId: listAnnouncements
+      description: |-
+        `q` mencari pada judul + tag.
+
+        **Akses:** UPT, PETUGAS
+      parameters:
+      - $ref: '#/components/parameters/Q'
+      - name: status
+        in: query
+        schema:
+          type: string
+          enum:
+          - TAYANG
+          - DITURUNKAN
+        description: Kosong = semua.
+        required: false
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Announcement'
+                  summary:
+                    type: object
+                    properties:
+                      total:
+                        type: integer
+                      tayang:
+                        type: integer
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+      x-roles:
+      - UPT
+      - PETUGAS
+      x-fe-module: info/KelolaPengumuman
+      x-source: frontend
+    post:
+      tags:
+      - Info Pasar
+      summary: Buat pengumuman
+      operationId: createAnnouncement
+      description: |-
+        Server **wajib** menyanitasi `isi` (whitelist tag pada schema Announcement) — jangan percaya sanitasi di FE. Gambar disarankan via /uploads (purpose=ANNOUNCEMENT_IMAGE, ≤ 5 MB).
+
+        **Akses:** UPT, PETUGAS
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnnouncementInput'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Announcement'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+      x-roles:
+      - UPT
+      - PETUGAS
+      x-fe-module: info/KelolaPengumuman
+      x-source: frontend
+  /announcements/{id}:
+    put:
+      tags:
+      - Info Pasar
+      summary: Ubah pengumuman
+      operationId: updateAnnouncement
+      description: '**Akses:** UPT, PETUGAS'
+      parameters:
+      - name: id
+        in: path
+        schema:
+          type: integer
+          format: int64
+        required: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnnouncementInput'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Announcement'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+      x-roles:
+      - UPT
+      - PETUGAS
+      x-fe-module: info/KelolaPengumuman
+      x-source: frontend
+  /announcements/{id}/status:
+    patch:
+      tags:
+      - Info Pasar
+      summary: Tayangkan / turunkan pengumuman
+      operationId: setAnnouncementStatus
+      description: '**Akses:** UPT, PETUGAS'
+      parameters:
+      - name: id
+        in: path
+        schema:
+          type: integer
+          format: int64
+        required: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                aktif:
+                  type: boolean
+              required:
+              - aktif
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Announcement'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+      x-roles:
+      - UPT
+      - PETUGAS
+      x-fe-module: info/KelolaPengumuman
+      x-source: frontend
+  /public/stalls:
+    get:
+      tags:
+      - Stall
+      summary: Denah & daftar lapak (publik)
+      operationId: listPublicStalls
+      description: |-
+        Dipakai Peta pasar, Pencarian (status=BOOKED + `q` nama/barang + kategori komoditas), dan pemilihan lapak di Pengajuan. `q` mencari pada kode, nama, lokasi, dan barang.
+
+        **Akses:** publik (tanpa token)
+      parameters:
+      - name: status
+        in: query
+        schema:
+          $ref: '#/components/schemas/StallStatus'
+        required: false
+      - name: blok
+        in: query
+        schema:
+          type: string
+          enum:
+          - A
+          - B
+          - C
+        description: Awalan kode lapak.
+        required: false
+      - name: tipe
+        in: query
+        schema:
+          $ref: '#/components/schemas/StallType'
+        required: false
+      - $ref: '#/components/parameters/Q'
+      - name: kategoriKomoditasId
+        in: query
+        schema:
+          type: integer
+          format: int64
+        description: Hanya lapak yang menjual komoditas pada kategori ini.
+        required: false
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Stall'
+                required:
+                - data
+      security: []
+      x-fe-module: public/MapPage, public/SearchPage, stall/ApplyStall
+      x-source: frontend
+  /stalls:
+    get:
+      tags:
+      - Stall
+      summary: Master lapak
+      operationId: listStalls
+      description: |-
+        `q` mencari pada kode, lokasi, nama, dan tipe.
+
+        **Akses:** UPT
+      parameters:
+      - $ref: '#/components/parameters/Q'
+      - name: status
+        in: query
+        schema:
+          $ref: '#/components/schemas/StallStatus'
+        required: false
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Stall'
+                  summary:
+                    $ref: '#/components/schemas/StallSummary'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+      x-roles:
+      - UPT
+      x-fe-module: stall/MasterLapak
+      x-source: frontend
+    post:
+      tags:
+      - Stall
+      summary: Tambah lapak
+      operationId: createStall
+      description: |-
+        `kode` unik (409). `harga` > 0. Koordinat pada denah 800×440.
+
+        **Akses:** UPT
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StallInput'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Stall'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+      x-roles:
+      - UPT
+      x-fe-module: stall/MasterLapak
+      x-source: frontend
+  /stalls/{id}:
+    put:
+      tags:
+      - Stall
+      summary: Ubah lapak
+      operationId: updateStall
+      description: '**Akses:** UPT'
+      parameters:
+      - name: id
+        in: path
+        schema:
+          type: integer
+          format: int64
+        required: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StallInput'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Stall'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+      x-roles:
+      - UPT
+      x-fe-module: stall/MasterLapak
+      x-source: frontend
+  /me/stalls:
+    get:
+      tags:
+      - Stall
+      summary: Lapak yang saya sewa
+      operationId: listMyStalls
+      description: '**Akses:** PEDAGANG'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/OwnedStall'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+      x-roles:
+      - PEDAGANG
+      x-fe-module: stall/Perpanjangan, stall/ProfilUsaha
+      x-source: frontend
+  /me/stalls/{id}:
+    patch:
+      tags:
+      - Stall
+      summary: Ubah profil usaha pada lapak saya
+      operationId: updateMyStallProfile
+      description: |-
+        Memperbarui `nama` dan `barang` pada kepemilikan sekaligus pada data lapak.
+
+        **Akses:** PEDAGANG
+      parameters:
+      - name: id
+        in: path
+        schema:
+          type: integer
+          format: int64
+        required: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateBusinessProfileRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnedStall'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+      x-roles:
+      - PEDAGANG
+      x-fe-module: stall/ProfilUsaha
+      x-source: frontend
+  /stall-applications:
+    post:
+      tags:
+      - Stall
+      summary: Ajukan lapak baru / perpanjangan
+      operationId: createStallApplication
+      description: |-
+        `tipe=baru`: lapak harus AVAILABLE dan belum `claimed`; lapak langsung ditahan (claimed=true). Harga diambil dari lapak. `tipe=perpanjang`: lapak harus milik pemohon.
+
+        **Akses:** PEDAGANG
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StallApplicationCreate'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StallApplication'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+      x-roles:
+      - PEDAGANG
+      x-fe-module: stall/ApplyStall, stall/Perpanjangan
+      x-source: frontend
+    get:
+      tags:
+      - Stall
+      summary: Daftar pengajuan
+      operationId: listStallApplications
+      description: |-
+        PEDAGANG otomatis hanya melihat miliknya (urut terbaru). UPT/PETUGAS melihat semua; antrean persetujuan = `status=MENUNGGU`, tab 'disetujui' = `status=DISETUJUI` (menunggu bayar), tab 'ditolak' = `status=DITOLAK`.
+
+        **Akses:** PEDAGANG, UPT, PETUGAS
+      parameters:
+      - name: tipe
+        in: query
+        schema:
+          $ref: '#/components/schemas/ApplicationType'
+        required: false
+      - name: status
+        in: query
+        schema:
+          type: array
+          items:
+            $ref: '#/components/schemas/ApplicationStatus'
+        description: Multi nilai (comma-separated).
+        required: false
+      - $ref: '#/components/parameters/Q'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StallApplication'
+                  meta:
+                    $ref: '#/components/schemas/PageMeta'
+                  summary:
+                    type: object
+                    properties:
+                      MENUNGGU:
+                        type: integer
+                      baru:
+                        type: integer
+                      perpanjang:
+                        type: integer
+                    description: Hitungan per status/tipe untuk tab/filter.
+                required:
+                - data
+                - meta
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+      x-roles:
+      - PEDAGANG
+      - UPT
+      - PETUGAS
+      x-fe-module: stall/RiwayatPengajuan, stall/ApprovalLapak
+      x-source: frontend
+  /stall-applications/{id}:
+    get:
+      tags:
+      - Stall
+      summary: Detail pengajuan
+      operationId: getStallApplication
+      description: |-
+        Staf mendapat `pemohonInfo` dan `lapak` (lokasi pada denah).
+
+        **Akses:** PEDAGANG, UPT, PETUGAS
+      parameters:
+      - name: id
+        in: path
+        schema:
+          type: integer
+          format: int64
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StallApplication'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+      x-roles:
+      - PEDAGANG
+      - UPT
+      - PETUGAS
+      x-fe-module: stall/ApprovalLapak, stall/RiwayatPengajuan
+      x-source: frontend
+  /stall-applications/{id}/approve:
+    post:
+      tags:
+      - Stall
+      summary: Setujui pengajuan & terbitkan tagihan sewa
+      operationId: approveStallApplication
+      description: |-
+        Hanya dari status MENUNGGU. Menetapkan `harga` (> 0), status → DISETUJUI, membuat invoice sewa (periode 6 bulan) dengan `batasPembayaran` = sekarang + 3 hari. Lapak (tipe baru) tetap ditahan.
+
+        **Akses:** UPT, PETUGAS
+      parameters:
+      - name: id
+        in: path
+        schema:
+          type: integer
+          format: int64
+        required: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApproveApplicationRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+      x-roles:
+      - UPT
+      - PETUGAS
+      x-fe-module: stall/ApprovalLapak
+      x-source: frontend
+  /stall-applications/{id}/reject:
+    post:
+      tags:
+      - Stall
+      summary: Tolak pengajuan
+      operationId: rejectStallApplication
+      description: |-
+        Hanya dari MENUNGGU. Menyimpan alasan, `ditolakOleh`; melepas hold lapak (tipe baru).
+
+        **Akses:** UPT, PETUGAS
+      parameters:
+      - name: id
+        in: path
+        schema:
+          type: integer
+          format: int64
+        required: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RejectApplicationRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StallApplication'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+      x-roles:
+      - UPT
+      - PETUGAS
+      x-fe-module: stall/ApprovalLapak
+      x-source: frontend
+  /stall-applications/{id}/cancel:
+    post:
+      tags:
+      - Stall
+      summary: Batalkan pengajuan saya
+      operationId: cancelStallApplication
+      description: |-
+        Hanya pemilik & hanya dari MENUNGGU → DIBATALKAN. **Server harus melepas hold lapak** (FE saat ini tidak melepas `claimed`).
+
+        **Akses:** PEDAGANG
+      parameters:
+      - name: id
+        in: path
+        schema:
+          type: integer
+          format: int64
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StallApplication'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+      x-roles:
+      - PEDAGANG
+      x-fe-module: stall/RiwayatPengajuan
+      x-source: frontend
+  /invoices:
+    get:
+      tags:
+      - Payment
+      summary: Daftar tagihan / riwayat pembayaran
+      operationId: listInvoices
+      description: |-
+        PEDAGANG otomatis hanya melihat tagihannya. `denda`, `hariTerlambat`, `totalTagihan` dihitung server saat request.
+
+        **Aturan denda** (hanya `tipe=layanan`, status MENUNGGU): `hari = max(0, selisih hari kalender (hari ini − batasPembayaran))`; `denda = round(nominal × dendaHarianPersen/100 × hari)` (default 0,1%/hari). Tagihan baru/perpanjang tidak berdenda, melainkan EXPIRED setelah `batasPembayaran`.
+
+        **Akses:** PEDAGANG, UPT, PETUGAS
+      parameters:
+      - name: status
+        in: query
+        schema:
+          type: array
+          items:
+            $ref: '#/components/schemas/InvoiceStatus'
+        description: Multi nilai. Menunggu pembayaran = MENUNGGU; riwayat = SELESAI,EXPIRED.
+        required: false
+      - name: tipe
+        in: query
+        schema:
+          type: array
+          items:
+            $ref: '#/components/schemas/InvoiceType'
+        required: false
+      - name: kode
+        in: query
+        schema:
+          type: string
+        description: Kode lapak.
+        required: false
+      - name: bulan
+        in: query
+        schema:
+          type: string
+          pattern: ^\d{4}-\d{2}$
+        description: YYYY-MM berdasarkan tanggal bayar/kedaluwarsa/jatuh tempo.
+        required: false
+      - name: tahun
+        in: query
+        schema:
+          type: integer
+        required: false
+      - name: terlambat
+        in: query
+        schema:
+          type: boolean
+        required: false
+      - $ref: '#/components/parameters/Q'
+      - name: sort
+        in: query
+        schema:
+          type: string
+          enum:
+          - batasPembayaran
+          - -batasPembayaran
+          - -tanggal
+          - tanggal
+        description: 'Default: `batasPembayaran` (antrean) atau `-tanggal` (riwayat).'
+        required: false
+      - $ref: '#/components/parameters/Page'
+      - name: pageSize
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 8
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Invoice'
+                  meta:
+                    $ref: '#/components/schemas/PageMeta'
+                  summary:
+                    $ref: '#/components/schemas/InvoiceListSummary'
+                required:
+                - data
+                - meta
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+      x-roles:
+      - PEDAGANG
+      - UPT
+      - PETUGAS
+      x-fe-module: payment/OutstandingPayments, payment/PaymentHistory, payment/PaymentPage
+      x-source: frontend
+  /invoices/{id}:
+    get:
+      tags:
+      - Payment
+      summary: Detail tagihan
+      operationId: getInvoice
+      description: '**Akses:** PEDAGANG, UPT, PETUGAS'
+      parameters:
+      - name: id
+        in: path
+        schema:
+          type: string
+          example: INV-2611-07
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invoice'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+      x-roles:
+      - PEDAGANG
+      - UPT
+      - PETUGAS
+      x-fe-module: payment/*
+      x-source: frontend
+  /invoices/{id}/qr:
+    post:
+      tags:
+      - Payment
+      summary: Buat QR pembayaran (berlaku 60 menit)
+      operationId: createInvoiceQr
+      description: |-
+        Hanya untuk tagihan MENUNGGU milik pemohon. Tipe baru/perpanjang yang melewati `batasPembayaran` → 409 dan hold lapak dilepas. Tagihan layanan tetap bisa dibayar setelah QR habis (buat QR baru).
+
+        **Akses:** PEDAGANG
+      parameters:
+      - name: id
+        in: path
+        schema:
+          type: string
+        required: true
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QrCode'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+      x-roles:
+      - PEDAGANG
+      x-fe-module: payment/PaymentPage
+      x-source: frontend
+  /invoices/{id}/pay:
+    post:
+      tags:
+      - Payment
+      summary: Konfirmasi bayar via QR (pedagang)
+      operationId: payInvoice
+      description: |-
+        Di FE tombol ini *mensimulasikan* pembayaran. Pada produksi status sebaiknya diubah oleh webhook PSP (`/webhooks/payment`) dan FE cukup polling `GET /invoices/{id}`. Efek samping saat sukses: invoice → SELESAI; pengajuan → SELESAI; tipe `baru` → lapak BOOKED + buat kepemilikan 6 bulan; tipe `perpanjang` → `akhir` + 6 bulan.
+
+        **Akses:** PEDAGANG
+      parameters:
+      - name: id
+        in: path
+        schema:
+          type: string
+        required: true
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OnlinePayRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invoice'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+      x-roles:
+      - PEDAGANG
+      x-fe-module: payment/PaymentPage
+      x-source: frontend
+  /invoices/{id}/payment-quote:
+    get:
+      tags:
+      - Payment
+      summary: Hitung total pembayaran offline
+      operationId: getPaymentQuote
+      description: |-
+        Menghitung denda berdasarkan tanggal bayar terpilih dan membangkitkan `kodeVerifikasi` 3 digit (100–999) untuk QR_STATIS/TRANSFER.
+
+        **Akses:** UPT, PETUGAS
+      parameters:
+      - name: id
+        in: path
+        schema:
+          type: string
+        required: true
+      - name: tanggalPembayaran
+        in: query
+        schema:
+          type: string
+          format: date
+        description: Default hari ini.
+        required: false
+      - name: metode
+        in: query
+        schema:
+          $ref: '#/components/schemas/PaymentMethod'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentQuote'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+      x-roles:
+      - UPT
+      - PETUGAS
+      x-fe-module: payment/OutstandingPayments
+      x-source: frontend
+  /invoices/{id}/offline-payments:
+    post:
+      tags:
+      - Payment
+      summary: Catat pembayaran offline
+      operationId: recordOfflinePayment
+      description: |-
+        Petugas mencatat pembayaran QR statis / transfer / tunai beserta foto bukti. Efek samping sama seperti `pay`. Wajib: tanggal & bukti; `rekeningTujuan` wajib bila TRANSFER. `dicatatOleh` diisi dari token.
+
+        **Akses:** UPT, PETUGAS
+      parameters:
+      - name: id
+        in: path
+        schema:
+          type: string
+        required: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OfflinePaymentRequest'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invoice'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+      x-roles:
+      - UPT
+      - PETUGAS
+      x-fe-module: payment/OutstandingPayments
+      x-source: frontend
+  /payment-settings/bank-accounts:
+    get:
+      tags:
+      - Payment
+      summary: Rekening tujuan transfer
+      operationId: listBankAccounts
+      description: |-
+        Di FE masih hardcode (BRI/BNI/BCA, nomor placeholder).
+
+        **Akses:** UPT, PETUGAS
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BankAccount'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+      x-roles:
+      - UPT
+      - PETUGAS
+      x-fe-module: payment/OutstandingPayments
+      x-source: frontend
+  /payments/summary:
+    get:
+      tags:
+      - Payment
+      summary: Ringkasan penerimaan
+      operationId: getPaymentSummary
+      description: |-
+        FE menghitung seluruh angka ini di klien dari daftar penuh; disarankan agregasi di server.
+
+        **Akses:** UPT, PETUGAS
+      parameters:
+      - name: bulan
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 24
+          default: 6
+        description: Jumlah bulan terakhir untuk grafik.
+        required: false
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentSummary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+      x-roles:
+      - UPT
+      - PETUGAS
+      x-fe-module: payment/PaymentHistory
+      x-source: frontend
+  /webhooks/payment:
+    post:
+      tags:
+      - Payment
+      summary: Callback payment gateway
+      operationId: paymentWebhook
+      description: |-
+        Diautentikasi dengan tanda tangan HMAC dari PSP (header `X-Signature`), bukan bearer token. Idempoten berdasarkan `reference`.
+
+        **Akses:** publik (tanpa token)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentWebhook'
+      responses:
+        '204':
+          description: Diterima.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+      security: []
+      x-source: inferred
+  /uploads:
+    post:
+      tags:
+      - Upload
+      summary: Unggah gambar
+      operationId: uploadFile
+      description: |-
+        Mengganti pola FE yang menyisipkan gambar base64 (data URL) di JSON. Batas ukuran per `purpose`: TICKET_PHOTO & PROGRESS_PHOTO 8 MB; PAYMENT_PROOF & ANNOUNCEMENT_IMAGE 5 MB. Hanya `image/*`.
+
+        **Akses:** semua pengguna terverifikasi
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+                purpose:
+                  type: string
+                  enum:
+                  - TICKET_PHOTO
+                  - PROGRESS_PHOTO
+                  - PAYMENT_PROOF
+                  - ANNOUNCEMENT_IMAGE
+              required:
+              - file
+              - purpose
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Upload'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+      x-fe-module: maintenance/ReportForm, payment/OutstandingPayments, info/KelolaPengumuman, maintenance/DashboardKerusakan
+      x-source: frontend
+  /tickets:
+    post:
+      tags:
+      - Maintenance
+      summary: Laporkan kerusakan
+      operationId: createTicket
+      description: |-
+        Validasi: deskripsi ≥ 15 karakter; kategori & lokasi wajib; foto bukti wajib (≤ 8 MB). Server menetapkan `judul` (40 karakter pertama), `urgensiSistem`, dan menjalankan deteksi kemiripan: bila mirip tiket aktif (BARU/PROSES) → status `KLASTER` + `klaster.skor`; selain itu → `BARU`.
+
+        **Akses:** PEDAGANG
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TicketCreate'
+            example:
+              deskripsi: Air menetes dari plafon dekat lapak A-5 saat hujan.
+              kategori: Atap & Bangunan
+              urgensi: Sedang
+              lokasi: Blok A
+              detailLokasi: Dekat lapak A-5
+              fotoId: upl_01J9ZK
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ticket'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+      x-roles:
+      - PEDAGANG
+      x-fe-module: maintenance/ReportForm
+      x-source: frontend
+    get:
+      tags:
+      - Maintenance
+      summary: Daftar tiket
+      operationId: listTickets
+      description: |-
+        PEDAGANG hanya melihat tiket miliknya (TiketSaya). Staf melihat semua tiket **tanpa** status DIGABUNG secara default (dashboard menghitung laporan unik).
+
+        **Akses:** PEDAGANG, UPT, PETUGAS
+      parameters:
+      - name: kelompok
+        in: query
+        schema:
+          type: string
+          enum:
+          - KLASTER
+          - AKTIF
+          - SELESAI
+        description: AKTIF = BARU + PROSES.
+        required: false
+      - name: status
+        in: query
+        schema:
+          type: array
+          items:
+            $ref: '#/components/schemas/TicketStatus'
+        required: false
+      - name: urgensiSistem
+        in: query
+        schema:
+          $ref: '#/components/schemas/Urgency'
+        required: false
+      - name: termasukDigabung
+        in: query
+        schema:
+          type: boolean
+          default: false
+        required: false
+      - $ref: '#/components/parameters/Q'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Ticket'
+                  meta:
+                    $ref: '#/components/schemas/PageMeta'
+                  summary:
+                    $ref: '#/components/schemas/TicketCounts'
+                required:
+                - data
+                - meta
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+      x-roles:
+      - PEDAGANG
+      - UPT
+      - PETUGAS
+      x-fe-module: maintenance/DashboardKerusakan, maintenance/TiketSaya
+      x-source: frontend
+  /tickets/{id}:
+    get:
+      tags:
+      - Maintenance
+      summary: Detail tiket
+      operationId: getTicket
+      description: '**Akses:** PEDAGANG, UPT, PETUGAS'
+      parameters:
+      - name: id
+        in: path
+        schema:
+          type: string
+          example: t1
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ticket'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+      x-roles:
+      - PEDAGANG
+      - UPT
+      - PETUGAS
+      x-fe-module: maintenance/*
+      x-source: frontend
+  /tickets/{id}/urgency:
+    patch:
+      tags:
+      - Maintenance
+      summary: Ubah urgensi sistem
+      operationId: updateTicketUrgency
+      description: |-
+        Alasan wajib; nilai baru harus berbeda. Menambah entri `riwayatUrgensi`.
+
+        **Akses:** UPT, PETUGAS
+      parameters:
+      - name: id
+        in: path
+        schema:
+          type: string
+        required: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TicketUrgencyRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ticket'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+      x-roles:
+      - UPT
+      - PETUGAS
+      x-fe-module: maintenance/DashboardKerusakan
+      x-source: frontend
+  /tickets/{id}/progress:
+    post:
+      tags:
+      - Maintenance
+      summary: Catat progres perbaikan
+      operationId: addTicketProgress
+      description: |-
+        Tanggal & catatan wajib. Bila status BARU → otomatis PROSES.
+
+        **Akses:** UPT, PETUGAS
+      parameters:
+      - name: id
+        in: path
+        schema:
+          type: string
+        required: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TicketProgressRequest'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ticket'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+      x-roles:
+      - UPT
+      - PETUGAS
+      x-fe-module: maintenance/DashboardKerusakan
+      x-source: frontend
+  /tickets/{id}/complete:
+    post:
+      tags:
+      - Maintenance
+      summary: Tandai tiket selesai
+      operationId: completeTicket
+      description: |-
+        Butuh ≥ 1 progres (422). Tidak berlaku untuk status KLASTER/SELESAI/DIGABUNG (409).
+
+        **Akses:** UPT, PETUGAS
+      parameters:
+      - name: id
+        in: path
+        schema:
+          type: string
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ticket'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+      x-roles:
+      - UPT
+      - PETUGAS
+      x-fe-module: maintenance/DashboardKerusakan
+      x-source: frontend
+  /tickets/{id}/progress/{progressId}/comments:
+    post:
+      tags:
+      - Maintenance
+      summary: Komentari progres
+      operationId: addProgressComment
+      description: |-
+        Di FE hanya pelapor yang berkomentar; kebijakan untuk staf perlu dikonfirmasi.
+
+        **Akses:** PEDAGANG, UPT, PETUGAS
+      parameters:
+      - name: id
+        in: path
+        schema:
+          type: string
+        required: true
+      - name: progressId
+        in: path
+        schema:
+          type: integer
+          format: int64
+        required: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TicketCommentRequest'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TicketComment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+      x-roles:
+      - PEDAGANG
+      - UPT
+      - PETUGAS
+      x-fe-module: maintenance/TiketSaya
+      x-source: frontend
+  /ticket-clusters:
+    get:
+      tags:
+      - Maintenance
+      summary: Pasangan tiket yang perlu keputusan klaster
+      operationId: listTicketClusters
+      description: |-
+        Hanya pasangan dengan tiket baru berstatus KLASTER dan tiket lama berstatus BARU/PROSES. `q` mencari pada nomor, judul, kategori, lokasi, deskripsi, pelapor kedua tiket.
+
+        **Akses:** UPT, PETUGAS
+      parameters:
+      - $ref: '#/components/parameters/Q'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TicketCluster'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+      x-roles:
+      - UPT
+      - PETUGAS
+      x-fe-module: maintenance/ClusteringTiket
+      x-source: frontend
+  /ticket-clusters/{id}/decision:
+    post:
+      tags:
+      - Maintenance
+      summary: Putuskan gabung / pisah
+      operationId: decideTicketCluster
+      description: |-
+        409 bila pasangan sudah diproses. GABUNG: tiket baru → DIGABUNG (`digabungKe`), tiket lama mendapat entri progres otomatis. PISAH: tiket baru → BARU. Pasangan klaster dihapus.
+
+        **Akses:** UPT, PETUGAS
+      parameters:
+      - name: id
+        in: path
+        schema:
+          type: integer
+          format: int64
+        required: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClusterDecisionRequest'
+      responses:
+        '200':
+          description: Tiket baru setelah keputusan.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ticket'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+      x-roles:
+      - UPT
+      - PETUGAS
+      x-fe-module: maintenance/ClusteringTiket
+      x-source: frontend
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    Page:
+      name: page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PageSize:
+      name: pageSize
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 10
+    Q:
+      name: q
+      in: query
+      description: Pencarian teks bebas (case-insensitive, locale id).
+      schema:
+        type: string
+  responses:
+    BadRequest:
+      description: Permintaan tidak valid (format/validasi dasar).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: Token tidak ada/kedaluwarsa.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: Peran tidak diizinkan atau akun belum VERIFIED.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Resource tidak ditemukan.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Conflict:
+      description: Konflik status/duplikasi (mis. kode sudah dipakai, tiket sudah diproses).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unprocessable:
+      description: Aturan bisnis/validasi gagal; lihat `errors[]`.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    Role:
+      type: string
+      enum:
+      - PEDAGANG
+      - PETUGAS
+      - UPT
+      description: PEDAGANG = pedagang pasar; PETUGAS = petugas lapangan; UPT = admin UPT Pasar.
+    UserStatus:
+      type: string
+      enum:
+      - PENDING
+      - KOREKSI
+      - VERIFIED
+      description: Status verifikasi akun. Hanya VERIFIED yang boleh mengakses menu sesuai peran; selain itu FE diarahkan
+        ke /status-verifikasi.
+    RegistrationStatus:
+      type: string
+      enum:
+      - PENDING
+      - KOREKSI
+      - APPROVED
+      description: APPROVED ⇒ user.status = VERIFIED.
+    StallStatus:
+      type: string
+      enum:
+      - AVAILABLE
+      - BOOKED
+      - NOT_AVAILABLE
+      description: AVAILABLE = tersedia; BOOKED = sedang disewa; NOT_AVAILABLE = tidak dibuka.
+    StallType:
+      type: string
+      enum:
+      - KIOS
+      - LOS
+      - TOKO5
+      - TOKO5P
+      - PELATARAN
+      description: TOKO5 = Toko 5 m; TOKO5P = Toko > 5 m.
+    ApplicationType:
+      type: string
+      enum:
+      - baru
+      - perpanjang
+    ApplicationStatus:
+      type: string
+      enum:
+      - MENUNGGU
+      - DISETUJUI
+      - SELESAI
+      - DITOLAK
+      - GAGAL_DIBAYAR
+      - DIBATALKAN
+      description: MENUNGGU = diverifikasi UPT; DISETUJUI = menunggu pembayaran sewa; SELESAI = sewa terbayar; DITOLAK; GAGAL_DIBAYAR
+        = tagihan kedaluwarsa; DIBATALKAN = dibatalkan pemohon.
+    InvoiceType:
+      type: string
+      enum:
+      - layanan
+      - baru
+      - perpanjang
+      description: layanan = retribusi layanan bulanan; baru = sewa lapak baru; perpanjang = perpanjangan sewa.
+    InvoiceStatus:
+      type: string
+      enum:
+      - MENUNGGU
+      - SELESAI
+      - EXPIRED
+    PaymentMethod:
+      type: string
+      enum:
+      - QR_STATIS
+      - TRANSFER
+      - CASH
+      description: Metode pembayaran offline yang dicatat petugas.
+    BankCode:
+      type: string
+      enum:
+      - BRI
+      - BNI
+      - BCA
+    FeeKind:
+      type: string
+      enum:
+      - Sewa
+      - Layanan
+    TicketStatus:
+      type: string
+      enum:
+      - BARU
+      - KLASTER
+      - PROSES
+      - SELESAI
+      - DIGABUNG
+      description: KLASTER = terdeteksi mirip tiket aktif & menunggu keputusan UPT; DIGABUNG = digabung ke tiket lain (tidak
+        dihitung ganda).
+    Urgency:
+      type: string
+      enum:
+      - Rendah
+      - Sedang
+      - Tinggi
+    AnnouncementTag:
+      type: string
+      enum:
+      - Operasional
+      - Retribusi
+      - Perbaikan
+      - Kegiatan
+      - Umum
+    Error:
+      type: object
+      properties:
+        code:
+          type: string
+          example: VALIDATION_ERROR
+        message:
+          type: string
+          example: Nama komponen dan harga wajib diisi.
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              field:
+                type: string
+                example: harga
+              message:
+                type: string
+                example: harus lebih dari 0
+          description: Detail per field (opsional).
+      required:
+      - code
+      - message
+    PageMeta:
+      type: object
+      properties:
+        page:
+          type: integer
+          example: 1
+        pageSize:
+          type: integer
+          example: 8
+        totalItems:
+          type: integer
+          example: 42
+        totalPages:
+          type: integer
+          example: 6
+      required:
+      - page
+      - pageSize
+      - totalItems
+      - totalPages
+    Upload:
+      type: object
+      properties:
+        id:
+          type: string
+          example: upl_01J9ZK
+        url:
+          type: string
+          format: uri
+          example: https://cdn.pasarkita.id/u/upl_01J9ZK.jpg
+        namaFile:
+          type: string
+          example: atap-bocor.jpg
+        mimeType:
+          type: string
+          example: image/jpeg
+        ukuran:
+          type: integer
+          description: byte
+        purpose:
+          type: string
+          enum:
+          - TICKET_PHOTO
+          - PROGRESS_PHOTO
+          - PAYMENT_PROOF
+          - ANNOUNCEMENT_IMAGE
+      required:
+      - id
+      - url
+      - namaFile
+      - mimeType
+      - ukuran
+      - purpose
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 17
+        nama:
+          type: string
+          example: Bu Sri
+        nik:
+          type: string
+          example: '3273010101900003'
+          pattern: ^\d{16}$
+        wa:
+          type: string
+          nullable: true
+          example: 081234567890
+          description: Nomor WhatsApp (format 08xx atau +62).
+        role:
+          $ref: '#/components/schemas/Role'
+        status:
+          $ref: '#/components/schemas/UserStatus'
+        alasanKoreksi:
+          type: string
+          nullable: true
+          description: Terisi bila status = KOREKSI.
+          example: Foto KTP buram
+        diajukanPada:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - id
+      - nama
+      - nik
+      - role
+      - status
+    LoginRequest:
+      type: object
+      properties:
+        nik:
+          type: string
+          example: '3273010101900003'
+          pattern: ^\d{16}$
+        password:
+          type: string
+          format: password
+      required:
+      - nik
+      - password
+    LoginResponse:
+      type: object
+      properties:
+        accessToken:
+          type: string
+          description: JWT bearer.
+        refreshToken:
+          type: string
+        tokenType:
+          type: string
+          example: Bearer
+        expiresIn:
+          type: integer
+          example: 3600
+          description: detik
+        user:
+          $ref: '#/components/schemas/User'
+      required:
+      - accessToken
+      - tokenType
+      - expiresIn
+      - user
+    RegisterRequest:
+      type: object
+      properties:
+        role:
+          $ref: '#/components/schemas/Role'
+        nama:
+          type: string
+          example: Rahmat Hidayat
+        nik:
+          type: string
+          pattern: ^\d{16}$
+          example: '3273010101900001'
+        wa:
+          type: string
+          pattern: ^08\d{8,12}$
+          example: 081234567890
+        password:
+          type: string
+          format: password
+          minLength: 8
+          description: Min. 8 karakter dan memuat minimal 1 karakter spesial (non-alfanumerik).
+        fotoKtp:
+          type: string
+          format: binary
+          description: Foto KTP (image/*).
+        dokumenPendukung:
+          type: string
+          format: binary
+          description: 'PEDAGANG: kartu identitas pedagang/formulir usul identitas bertanda tangan; PETUGAS: kartu petugas
+            resmi UPT; UPT: surat tugas admin UPT.'
+      required:
+      - role
+      - nama
+      - nik
+      - wa
+      - password
+      - fotoKtp
+      - dokumenPendukung
+    Registration:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 1
+        nama:
+          type: string
+          example: Rahmat Hidayat
+        nik:
+          type: string
+          example: '3273010101900001'
+        role:
+          $ref: '#/components/schemas/Role'
+        status:
+          $ref: '#/components/schemas/RegistrationStatus'
+        alasan:
+          type: string
+          description: Alasan koreksi dari UPT (kosong bila tidak ada).
+          example: Foto KTP buram
+        oleh:
+          type: string
+          description: Nama verifikator.
+          example: Pak Hendra (UPT)
+        diajukanPada:
+          type: string
+          format: date-time
+        disetujuiPada:
+          type: string
+          format: date-time
+          nullable: true
+        ditolakPada:
+          type: string
+          format: date-time
+          nullable: true
+          description: Waktu dikembalikan untuk koreksi.
+        fotoKtpUrl:
+          type: string
+          format: uri
+          nullable: true
+        dokumenPendukungUrl:
+          type: string
+          format: uri
+          nullable: true
+      required:
+      - id
+      - nama
+      - nik
+      - role
+      - status
+      - diajukanPada
+    UpdateProfileRequest:
+      type: object
+      properties:
+        nama:
+          type: string
+          minLength: 1
+          example: Sri Rahayu
+          description: 'Bila berubah, referensi nama pada data terkait ikut diperbarui (lihat catatan analisis: sebaiknya
+            relasi memakai userId).'
+        wa:
+          type: string
+          example: '+6281234567890'
+          pattern: ^\+?\d{9,15}$
+          description: Spasi, tanda kurung, dan '-' dibuang sebelum validasi.
+        currentPassword:
+          type: string
+          format: password
+          description: Wajib bila `password` diisi.
+        password:
+          type: string
+          format: password
+          minLength: 8
+          description: Min. 8 karakter + karakter spesial.
+    RequestCorrectionRequest:
+      type: object
+      properties:
+        alasan:
+          type: string
+          minLength: 8
+          example: Foto KTP buram, mohon unggah ulang.
+          description: Wajib, minimal 8 karakter.
+      required:
+      - alasan
+    FeeComponent:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 1
+        komponen:
+          type: string
+          example: Kios
+        jenis:
+          $ref: '#/components/schemas/FeeKind'
+        harga:
+          type: integer
+          format: int64
+          description: Tarif (Rp). Untuk jenis Layanan, tampaknya tarif per hari (3.000 × 30 hari = tagihan bulanan 90.000
+            pada data seed — asumsi).
+          example: 3000
+        diubahPada:
+          type: string
+          format: date-time
+        diubahOleh:
+          type: string
+          example: Pak Hendra
+      required:
+      - id
+      - komponen
+      - jenis
+      - harga
+    FeeComponentInput:
+      type: object
+      properties:
+        komponen:
+          type: string
+          minLength: 1
+          example: Toko 5 m
+        jenis:
+          $ref: '#/components/schemas/FeeKind'
+        harga:
+          type: integer
+          format: int64
+          minimum: 1
+          example: 7000
+      required:
+      - komponen
+      - jenis
+      - harga
+    CommodityCategory:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 1
+        nama:
+          type: string
+          example: Beras & Sembako
+        jumlahKomoditas:
+          type: integer
+          example: 5
+      required:
+      - id
+      - nama
+    CategoryInput:
+      type: object
+      properties:
+        nama:
+          type: string
+          minLength: 1
+          example: Buah
+      required:
+      - nama
+    Commodity:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 1
+        nama:
+          type: string
+          example: Beras Premium
+        kategoriId:
+          type: integer
+          format: int64
+          example: 1
+        kategori:
+          type: string
+          example: Beras & Sembako
+      required:
+      - id
+      - nama
+      - kategoriId
+      - kategori
+    CommodityInput:
+      type: object
+      properties:
+        nama:
+          type: string
+          minLength: 1
+          example: Beras Premium
+          description: Unik (case-insensitive, locale id).
+        kategoriId:
+          type: integer
+          format: int64
+          example: 1
+      required:
+      - nama
+      - kategoriId
+    PriceOffer:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        harga:
+          type: integer
+          format: int64
+          example: 14500
+        kodeLapak:
+          type: string
+          example: A-3
+        dicatatPada:
+          type: string
+          format: date-time
+      required:
+      - id
+      - harga
+      - kodeLapak
+    PriceOfferInput:
+      type: object
+      properties:
+        harga:
+          type: integer
+          format: int64
+          minimum: 1
+          example: 14500
+        kodeLapak:
+          type: string
+          minLength: 1
+          example: A-3
+          description: Kode lapak sumber harga.
+      required:
+      - harga
+      - kodeLapak
+    DailyPrice:
+      type: object
+      properties:
+        komoditasId:
+          type: integer
+          format: int64
+        nama:
+          type: string
+          example: Beras Premium
+        kategori:
+          type: string
+          example: Beras & Sembako
+        penawaran:
+          type: array
+          items:
+            $ref: '#/components/schemas/PriceOffer'
+        rataRata:
+          type: integer
+          format: int64
+          nullable: true
+          description: Rata-rata (dibulatkan) dari seluruh penawaran; null bila belum ada penawaran.
+        hargaFinal:
+          type: integer
+          format: int64
+          nullable: true
+          description: Terisi setelah difinalisasi; direset ke null saat ada penawaran baru.
+        min:
+          type: integer
+          format: int64
+          nullable: true
+        max:
+          type: integer
+          format: int64
+          nullable: true
+      required:
+      - komoditasId
+      - nama
+      - kategori
+      - penawaran
+    DailyPriceSummary:
+      type: object
+      properties:
+        tanggal:
+          type: string
+          format: date
+        totalKomoditas:
+          type: integer
+        totalPenawaran:
+          type: integer
+        menungguFinalisasi:
+          type: integer
+        sudahFinal:
+          type: integer
+      required:
+      - tanggal
+      - totalKomoditas
+      - totalPenawaran
+      - menungguFinalisasi
+      - sudahFinal
+    FinalizeAllResult:
+      type: object
+      properties:
+        jumlahDifinalisasi:
+          type: integer
+          example: 7
+      required:
+      - jumlahDifinalisasi
+    PriceHistoryItem:
+      type: object
+      properties:
+        komoditasId:
+          type: integer
+          format: int64
+        nama:
+          type: string
+          example: Beras Premium
+        kategori:
+          type: string
+          example: Beras & Sembako
+        harga:
+          type: integer
+          format: int64
+          description: Harga final terbaru.
+          example: 14500
+        delta:
+          type: integer
+          format: int64
+          description: Selisih harga terbaru vs hari sebelumnya (bisa negatif).
+          example: -250
+        trend:
+          type: array
+          items:
+            type: integer
+            format: int64
+          description: Harga final harian, urut lama→baru (default 7 titik).
+          minItems: 1
+          maxItems: 31
+      required:
+      - komoditasId
+      - nama
+      - harga
+      - delta
+      - trend
+    Announcement:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        judul:
+          type: string
+          example: Pasar tutup lebih awal Sabtu ini
+        isi:
+          type: string
+          description: 'HTML terbatas (disanitasi server). Tag diizinkan: a, b, blockquote, br, div, em, figcaption, figure,
+            h2, h3, i, img, li, ol, p, s, span, strong, u, ul. `a[href]` hanya http/https/mailto; `img[src]` hanya http(s)
+            atau data:image/(png|jpeg|gif|webp);base64.'
+        tag:
+          $ref: '#/components/schemas/AnnouncementTag'
+        aktif:
+          type: boolean
+          description: true = tayang di halaman publik.
+        tanggal:
+          type: string
+          format: date
+        dibuatPada:
+          type: string
+          format: date-time
+        diubahPada:
+          type: string
+          format: date-time
+      required:
+      - id
+      - judul
+      - isi
+      - tag
+      - aktif
+      - tanggal
+    AnnouncementInput:
+      type: object
+      properties:
+        judul:
+          type: string
+          minLength: 1
+        isi:
+          type: string
+          description: Wajib berisi teks atau minimal satu gambar.
+        tag:
+          $ref: '#/components/schemas/AnnouncementTag'
+        aktif:
+          type: boolean
+          default: true
+      required:
+      - judul
+      - isi
+      - tag
+    Stall:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        kode:
+          type: string
+          example: A-3
+          description: Unik (case-insensitive).
+        lokasi:
+          type: string
+          example: Blok A, baris 1
+        tipe:
+          $ref: '#/components/schemas/StallType'
+        status:
+          $ref: '#/components/schemas/StallStatus'
+        harga:
+          type: integer
+          format: int64
+          description: Harga sewa per 6 bulan (Rp).
+          example: 2250000
+        x:
+          type: integer
+          minimum: 0
+          maximum: 754
+          description: Posisi X pada denah (viewBox 800×440).
+        y:
+          type: integer
+          minimum: 0
+          maximum: 378
+          description: Posisi Y pada denah.
+        w:
+          type: integer
+          example: 46
+        h:
+          type: integer
+          example: 62
+        nama:
+          type: string
+          description: Nama usaha penyewa saat ini; kosong bila tidak disewa.
+        barang:
+          type: array
+          items:
+            type: string
+          description: Barang dagangan saat ini.
+        claimed:
+          type: boolean
+          description: true bila lapak sedang ditahan (hold) oleh pengajuan yang belum selesai.
+      required:
+      - id
+      - kode
+      - lokasi
+      - tipe
+      - status
+      - harga
+      - x
+      - y
+      - w
+      - h
+      - nama
+      - barang
+      - claimed
+    StallInput:
+      type: object
+      properties:
+        kode:
+          type: string
+          example: A-3
+          description: Unik (case-insensitive).
+        lokasi:
+          type: string
+          example: Blok A, baris 1
+        tipe:
+          $ref: '#/components/schemas/StallType'
+        status:
+          allOf:
+          - $ref: '#/components/schemas/StallStatus'
+          default: AVAILABLE
+        harga:
+          type: integer
+          format: int64
+          description: Harga sewa per 6 bulan (Rp).
+          example: 2250000
+        x:
+          type: integer
+          minimum: 0
+          maximum: 754
+          description: Posisi X pada denah (viewBox 800×440).
+        y:
+          type: integer
+          minimum: 0
+          maximum: 378
+          description: Posisi Y pada denah.
+        w:
+          type: integer
+          example: 46
+        h:
+          type: integer
+          example: 62
+      required:
+      - kode
+      - tipe
+      - harga
+      - x
+      - y
+      description: Create/update lapak. `nama`/`barang` dikelola dari alur sewa & profil usaha, bukan dari endpoint ini.
+    StallSummary:
+      type: object
+      properties:
+        total:
+          type: integer
+        available:
+          type: integer
+        booked:
+          type: integer
+        closed:
+          type: integer
+      required:
+      - total
+      - available
+      - booked
+      - closed
+    OwnedStall:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        kode:
+          type: string
+          example: A-3
+        nama:
+          type: string
+          example: Warung Bu Sri
+        barang:
+          type: array
+          items:
+            type: string
+          example:
+          - Beras Premium
+          - Gula Pasir
+        mulai:
+          type: string
+          format: date
+        akhir:
+          type: string
+          format: date
+          description: Tanggal berakhir sewa.
+        harga:
+          type: integer
+          format: int64
+        sisaHari:
+          type: integer
+          description: Negatif bila sudah lewat.
+        lapak:
+          $ref: '#/components/schemas/Stall'
+      required:
+      - id
+      - kode
+      - nama
+      - barang
+      - mulai
+      - akhir
+    UpdateBusinessProfileRequest:
+      type: object
+      properties:
+        nama:
+          type: string
+          minLength: 1
+          example: Warung Bu Sri
+        barang:
+          type: array
+          items:
+            type: string
+          minItems: 1
+          description: Min. 1 barang dagangan.
+      required:
+      - nama
+      - barang
+    StallApplicationNew:
+      type: object
+      properties:
+        tipe:
+          type: string
+          enum:
+          - baru
+        kode:
+          type: string
+          example: C-2
+          description: Kode lapak.
+        barang:
+          type: array
+          items:
+            type: string
+          minItems: 1
+        nama:
+          type: string
+          minLength: 1
+          example: Kios Baru Rahmat
+          description: Nama lapak/usaha.
+      required:
+      - tipe
+      - kode
+      - nama
+      - barang
+    StallApplicationRenewal:
+      type: object
+      properties:
+        tipe:
+          type: string
+          enum:
+          - perpanjang
+        kode:
+          type: string
+          example: C-2
+          description: Kode lapak.
+        barang:
+          type: array
+          items:
+            type: string
+          minItems: 1
+      required:
+      - tipe
+      - kode
+      - barang
+      description: Server menurunkan `tanggalPerpanjangan` = max(akhir sewa berjalan, hari ini).
+    StallApplicationCreate:
+      oneOf:
+      - $ref: '#/components/schemas/StallApplicationNew'
+      - $ref: '#/components/schemas/StallApplicationRenewal'
+      discriminator:
+        propertyName: tipe
+        mapping:
+          baru: '#/components/schemas/StallApplicationNew'
+          perpanjang: '#/components/schemas/StallApplicationRenewal'
+    StallApplication:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        tipe:
+          $ref: '#/components/schemas/ApplicationType'
+        kode:
+          type: string
+          example: C-2
+        nama:
+          type: string
+        barang:
+          type: array
+          items:
+            type: string
+        status:
+          $ref: '#/components/schemas/ApplicationStatus'
+        pemohon:
+          type: string
+          description: Nama pemohon.
+          example: Rahmat Hidayat
+        pemohonId:
+          type: integer
+          format: int64
+        harga:
+          type: integer
+          format: int64
+          description: Harga sewa per 6 bulan; default dari lapak, dapat diubah saat persetujuan.
+        alasan:
+          type: string
+          description: Alasan penolakan (bila DITOLAK).
+        tanggalPerpanjangan:
+          type: string
+          format: date
+          nullable: true
+        diajukanPada:
+          type: string
+          format: date-time
+        ditinjauPada:
+          type: string
+          format: date-time
+          nullable: true
+        ditolakPada:
+          type: string
+          format: date-time
+          nullable: true
+        ditolakOleh:
+          type: string
+          nullable: true
+        disetujuiPada:
+          type: string
+          format: date-time
+          nullable: true
+        dibayarPada:
+          type: string
+          format: date-time
+          nullable: true
+        gagalDibayarPada:
+          type: string
+          format: date-time
+          nullable: true
+        dibatalkanPada:
+          type: string
+          format: date-time
+          nullable: true
+        lapak:
+          $ref: '#/components/schemas/Stall'
+        pemohonInfo:
+          type: object
+          properties:
+            nama:
+              type: string
+            nik:
+              type: string
+            wa:
+              type: string
+              nullable: true
+            role:
+              $ref: '#/components/schemas/Role'
+          description: Hanya untuk UPT/PETUGAS.
+        tagihanId:
+          type: string
+          nullable: true
+          description: ID invoice sewa bila sudah disetujui.
+      required:
+      - id
+      - tipe
+      - kode
+      - nama
+      - barang
+      - status
+      - pemohon
+      - harga
+      - diajukanPada
+    ApproveApplicationRequest:
+      type: object
+      properties:
+        harga:
+          type: integer
+          format: int64
+          minimum: 1
+          example: 2250000
+          description: Harga sewa per enam bulan (> 0).
+      required:
+      - harga
+    RejectApplicationRequest:
+      type: object
+      properties:
+        alasan:
+          type: string
+          minLength: 1
+          example: Dokumen izin belum lengkap
+      required:
+      - alasan
+    ApprovalResult:
+      type: object
+      properties:
+        pengajuan:
+          $ref: '#/components/schemas/StallApplication'
+        tagihan:
+          $ref: '#/components/schemas/Invoice'
+      required:
+      - pengajuan
+      - tagihan
+    BankAccount:
+      type: object
+      properties:
+        id:
+          $ref: '#/components/schemas/BankCode'
+        nama:
+          type: string
+          example: Bank BRI
+        nomor:
+          type: string
+          example: 0000-01-000000-00-0
+        atasNama:
+          type: string
+          example: UPT Pasar Kita
+      required:
+      - id
+      - nama
+      - nomor
+      - atasNama
+    Invoice:
+      type: object
+      properties:
+        id:
+          type: string
+          example: INV-2611-07
+        transaksiId:
+          type: string
+          nullable: true
+          example: TX-INV-2611-07
+          description: ID transaksi pembayaran (ada setelah SELESAI/EXPIRED).
+        tipe:
+          $ref: '#/components/schemas/InvoiceType'
+        status:
+          $ref: '#/components/schemas/InvoiceStatus'
+        pengajuanId:
+          type: integer
+          format: int64
+          nullable: true
+          description: Null untuk retribusi layanan.
+        kode:
+          type: string
+          example: A-3
+          description: Kode lapak.
+        nama:
+          type: string
+          example: Warung Bu Sri
+        pemohon:
+          type: string
+          example: Bu Sri
+        jenis:
+          type: string
+          example: Retribusi layanan
+        periode:
+          type: string
+          example: November 2026
+        barang:
+          type: array
+          items:
+            type: string
+        tanggalPerpanjangan:
+          type: string
+          format: date
+          nullable: true
+        nominal:
+          type: integer
+          format: int64
+          description: Pokok tagihan (Rp).
+          example: 90000
+        dendaHarianPersen:
+          type: number
+          example: 0.1
+          description: Persen per hari dari nominal; hanya tipe `layanan`.
+        hariTerlambat:
+          type: integer
+          example: 0
+          description: Dihitung server pada saat request (tanggal kalender, zona waktu pasar).
+        denda:
+          type: integer
+          format: int64
+          description: Denda berjalan bila MENUNGGU; denda final bila SELESAI.
+          example: 0
+        totalTagihan:
+          type: integer
+          format: int64
+          description: nominal + denda (+ kodeVerifikasi pada pembayaran offline QR/Transfer).
+          example: 90000
+        dibuatPada:
+          type: string
+          format: date-time
+        rentangPembayaran:
+          type: object
+          properties:
+            mulai:
+              type: string
+              format: date-time
+            akhir:
+              type: string
+              format: date-time
+          description: Hanya tipe `layanan` (tanggal 1–5 setiap bulan).
+        batasPembayaran:
+          type: string
+          format: date-time
+          description: 'Tipe baru/perpanjang: +3 hari dari persetujuan. Lewat batas ⇒ EXPIRED.'
+        dibayarPada:
+          type: string
+          format: date-time
+          nullable: true
+        kedaluwarsaPada:
+          type: string
+          format: date-time
+          nullable: true
+        totalDibayar:
+          type: integer
+          format: int64
+          nullable: true
+        metodePembayaran:
+          type: string
+          nullable: true
+          example: QR Statis
+        metodePembayaranOffline:
+          allOf:
+          - $ref: '#/components/schemas/PaymentMethod'
+          nullable: true
+        kodeVerifikasi:
+          type: string
+          nullable: true
+          example: '472'
+          description: Kode unik 3 digit (100–999) untuk QR_STATIS/TRANSFER.
+        buktiPembayaranUrl:
+          type: string
+          format: uri
+          nullable: true
+        rekeningTujuan:
+          allOf:
+          - $ref: '#/components/schemas/BankAccount'
+          nullable: true
+        dicatatOleh:
+          type: string
+          nullable: true
+        dicatatPada:
+          type: string
+          format: date-time
+          nullable: true
+        qrDibuatPada:
+          type: string
+          format: date-time
+          nullable: true
+        qrExpiresAt:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - id
+      - tipe
+      - status
+      - kode
+      - nama
+      - pemohon
+      - jenis
+      - nominal
+      - denda
+      - totalTagihan
+      - dibuatPada
+      - batasPembayaran
+    InvoiceListSummary:
+      type: object
+      properties:
+        totalTagihanAktif:
+          type: integer
+        tagihanTerlambat:
+          type: integer
+        totalHarusDibayar:
+          type: integer
+          format: int64
+          description: Termasuk denda berjalan.
+        akumulasiDenda:
+          type: integer
+          format: int64
+      description: Ringkasan atas hasil filter status=MENUNGGU.
+    PaymentQuote:
+      type: object
+      properties:
+        invoiceId:
+          type: string
+        tanggalPembayaran:
+          type: string
+          format: date
+        nominal:
+          type: integer
+          format: int64
+        hariTerlambat:
+          type: integer
+        denda:
+          type: integer
+          format: int64
+        kodeVerifikasi:
+          type: string
+          nullable: true
+          description: Null untuk CASH.
+        total:
+          type: integer
+          format: int64
+          description: nominal + denda + kodeVerifikasi (QR_STATIS/TRANSFER).
+      required:
+      - invoiceId
+      - tanggalPembayaran
+      - nominal
+      - denda
+      - total
+    OfflinePaymentRequest:
+      type: object
+      properties:
+        tanggalPembayaran:
+          type: string
+          format: date
+          description: Tanggal pembayaran aktual (tidak boleh di masa depan).
+        metode:
+          $ref: '#/components/schemas/PaymentMethod'
+        rekeningTujuan:
+          allOf:
+          - $ref: '#/components/schemas/BankCode'
+          description: Wajib bila metode = TRANSFER.
+        buktiPembayaranId:
+          type: string
+          description: ID dari POST /uploads (purpose=PAYMENT_PROOF). Wajib.
+        kodeVerifikasi:
+          type: string
+          description: Kode dari /payment-quote; server memverifikasi ulang.
+      required:
+      - tanggalPembayaran
+      - metode
+      - buktiPembayaranId
+    OnlinePayRequest:
+      type: object
+      properties:
+        qrId:
+          type: string
+          description: 'Opsional: referensi QR yang sedang aktif.'
+    QrCode:
+      type: object
+      properties:
+        invoiceId:
+          type: string
+        payload:
+          type: string
+          description: String yang dirender menjadi QR (QRIS/dinamis).
+        qrDibuatPada:
+          type: string
+          format: date-time
+        qrExpiresAt:
+          type: string
+          format: date-time
+          description: Berlaku 60 menit sejak dibuat.
+      required:
+      - invoiceId
+      - payload
+      - qrDibuatPada
+      - qrExpiresAt
+    MonthlyReceipt:
+      type: object
+      properties:
+        key:
+          type: string
+          example: 2026-10
+        label:
+          type: string
+          example: Okt
+        count:
+          type: integer
+        amount:
+          type: integer
+          format: int64
+      required:
+      - key
+      - count
+      - amount
+    PaymentSummary:
+      type: object
+      properties:
+        totalBerhasil:
+          type: integer
+          format: int64
+        jumlahBerhasil:
+          type: integer
+        totalMenunggu:
+          type: integer
+          format: int64
+        jumlahMenunggu:
+          type: integer
+        jumlahTerlambat:
+          type: integer
+        dendaBerjalan:
+          type: integer
+          format: int64
+        jumlahKedaluwarsa:
+          type: integer
+        bulanan:
+          type: array
+          items:
+            $ref: '#/components/schemas/MonthlyReceipt'
+          description: N bulan terakhir (default 6) dari pembayaran SELESAI.
+      required:
+      - totalBerhasil
+      - jumlahBerhasil
+      - totalMenunggu
+      - jumlahMenunggu
+      - jumlahTerlambat
+      - dendaBerjalan
+      - jumlahKedaluwarsa
+      - bulanan
+    PaymentWebhook:
+      type: object
+      properties:
+        invoiceId:
+          type: string
+        qrId:
+          type: string
+        status:
+          type: string
+          enum:
+          - PAID
+          - FAILED
+          - EXPIRED
+        paidAt:
+          type: string
+          format: date-time
+        amount:
+          type: integer
+          format: int64
+        reference:
+          type: string
+      required:
+      - invoiceId
+      - status
+    TicketComment:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        oleh:
+          type: string
+          example: Bu Sri
+        teks:
+          type: string
+        tanggal:
+          type: string
+          format: date-time
+      required:
+      - id
+      - oleh
+      - teks
+      - tanggal
+    TicketProgress:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        tanggal:
+          type: string
+          format: date
+          description: Tanggal perbaikan.
+        oleh:
+          type: string
+          example: Dina (Petugas)
+        catatan:
+          type: string
+        fotoUrl:
+          type: string
+          format: uri
+          nullable: true
+        namaFoto:
+          type: string
+          nullable: true
+        dibuatPada:
+          type: string
+          format: date-time
+        komentar:
+          type: array
+          items:
+            $ref: '#/components/schemas/TicketComment'
+      required:
+      - id
+      - tanggal
+      - oleh
+      - catatan
+      - komentar
+    UrgencyChange:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        dari:
+          $ref: '#/components/schemas/Urgency'
+        ke:
+          $ref: '#/components/schemas/Urgency'
+        alasan:
+          type: string
+        oleh:
+          type: string
+        tanggal:
+          type: string
+          format: date-time
+      required:
+      - id
+      - dari
+      - ke
+      - alasan
+      - oleh
+      - tanggal
+    Ticket:
+      type: object
+      properties:
+        id:
+          type: string
+          example: t1
+        nomorTiket:
+          type: string
+          example: '#T00000003'
+          description: 'Nomor tampilan (FE saat ini membentuknya dari id: ''#'' + huruf kapital/angka dipad 0 hingga 10 karakter).'
+        judul:
+          type: string
+          example: Atap bocor Blok A
+          description: 'Server: 40 karakter pertama deskripsi.'
+        kategori:
+          type: string
+          example: Atap & Bangunan
+          description: Saluran Air | Kelistrikan | Atap & Bangunan | Sanitasi | teks bebas (bila pelapor memilih 'Lainnya').
+        lokasi:
+          type: string
+          example: Blok A
+          description: 'Area: Blok A | Blok B | Blok C | Area parkir | Toilet umum | Pintu utama | Lainnya.'
+        detailLokasi:
+          type: string
+          nullable: true
+          example: Dekat lapak A-5
+        deskripsi:
+          type: string
+        status:
+          $ref: '#/components/schemas/TicketStatus'
+        urgensiPelapor:
+          $ref: '#/components/schemas/Urgency'
+        urgensiSistem:
+          allOf:
+          - $ref: '#/components/schemas/Urgency'
+          description: Dihitung sistem; dapat diubah petugas dengan alasan.
+        pelapor:
+          type: string
+          example: Bu Sri
+        pelaporId:
+          type: integer
+          format: int64
+        fotoUrl:
+          type: string
+          format: uri
+          nullable: true
+        namaFoto:
+          type: string
+          nullable: true
+        dibuatPada:
+          type: string
+          format: date-time
+        progres:
+          type: array
+          items:
+            $ref: '#/components/schemas/TicketProgress'
+        riwayatUrgensi:
+          type: array
+          items:
+            $ref: '#/components/schemas/UrgencyChange'
+        digabungKe:
+          type: string
+          nullable: true
+          description: ID tiket induk bila status = DIGABUNG.
+        tiketDigabung:
+          type: array
+          items:
+            type: string
+          description: ID tiket yang digabung ke tiket ini.
+        klaster:
+          nullable: true
+          type: object
+          properties:
+            id:
+              type: integer
+              format: int64
+            tiketLamaId:
+              type: string
+            skor:
+              type: integer
+              example: 87
+              description: Skor kemiripan 0–100.
+          description: Terisi bila status = KLASTER.
+        keputusanKlaster:
+          type: string
+          enum:
+          - DIGABUNG
+          - DIPISAH
+          nullable: true
+        diselesaikanPada:
+          type: string
+          format: date-time
+          nullable: true
+        diselesaikanOleh:
+          type: string
+          nullable: true
+      required:
+      - id
+      - judul
+      - kategori
+      - lokasi
+      - deskripsi
+      - status
+      - urgensiPelapor
+      - urgensiSistem
+      - pelapor
+      - dibuatPada
+      - progres
+    TicketCreate:
+      type: object
+      properties:
+        deskripsi:
+          type: string
+          minLength: 15
+          example: Air menetes dari plafon dekat lapak A-5 saat hujan.
+          description: Min. 15 karakter.
+        kategori:
+          type: string
+          example: Atap & Bangunan
+          description: Pilihan baku atau teks bebas bila 'Lainnya'.
+        urgensi:
+          allOf:
+          - $ref: '#/components/schemas/Urgency'
+          default: Sedang
+          description: Urgensi menurut pelapor.
+        lokasi:
+          type: string
+          example: Blok A
+        detailLokasi:
+          type: string
+          example: Dekat lapak A-5 — Warung Bu Sri
+          description: Wajib bila lokasi = 'Lainnya'.
+        fotoId:
+          type: string
+          description: ID dari POST /uploads (purpose=TICKET_PHOTO). Wajib.
+      required:
+      - deskripsi
+      - kategori
+      - lokasi
+      - fotoId
+    TicketCounts:
+      type: object
+      properties:
+        KLASTER:
+          type: integer
+        AKTIF:
+          type: integer
+          description: BARU + PROSES
+        SELESAI:
+          type: integer
+        unik:
+          type: integer
+          description: Total tiket unik (tanpa DIGABUNG).
+        perluPerhatian:
+          type: integer
+          description: KLASTER + tiket belum selesai dengan urgensiSistem=Tinggi.
+    TicketUrgencyRequest:
+      type: object
+      properties:
+        urgensiSistem:
+          $ref: '#/components/schemas/Urgency'
+        alasan:
+          type: string
+          minLength: 1
+          description: Wajib. Nilai harus berbeda dari urgensi saat ini.
+      required:
+      - urgensiSistem
+      - alasan
+    TicketProgressRequest:
+      type: object
+      properties:
+        tanggalPerbaikan:
+          type: string
+          format: date
+        catatan:
+          type: string
+          minLength: 1
+        fotoId:
+          type: string
+          description: Opsional; ID upload (PROGRESS_PHOTO).
+      required:
+      - tanggalPerbaikan
+      - catatan
+    TicketCommentRequest:
+      type: object
+      properties:
+        teks:
+          type: string
+          minLength: 1
+      required:
+      - teks
+    TicketCluster:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        skor:
+          type: integer
+          example: 87
+        tiketBaru:
+          $ref: '#/components/schemas/Ticket'
+        tiketLama:
+          $ref: '#/components/schemas/Ticket'
+        perbandingan:
+          type: array
+          items:
+            type: object
+            properties:
+              label:
+                type: string
+              baru:
+                type: string
+              aktif:
+                type: string
+              hasil:
+                type: string
+                description: Sama | Berbeda | Bandingkan foto | Bukti belum lengkap
+          description: Opsional; FE saat ini menghitungnya sendiri.
+      required:
+      - id
+      - skor
+      - tiketBaru
+      - tiketLama
+    ClusterDecisionRequest:
+      type: object
+      properties:
+        keputusan:
+          type: string
+          enum:
+          - GABUNG
+          - PISAH
+          description: GABUNG ⇒ tiket baru DIGABUNG ke tiket lama (progres otomatis ditambahkan ke tiket lama). PISAH ⇒ tiket
+            baru menjadi BARU & masuk antrean.
+      required:
+      - keputusan
