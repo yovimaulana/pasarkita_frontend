@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { db } from '@/services/store'
 import { rupiah } from '@/services/mock'
@@ -16,7 +16,7 @@ const normalizedName = name => (name || '').replace(/\s*\([^)]*\)$/, '').trim().
 const filters = [
   { value: 'SEMUA', label: 'Semua' },
   { value: 'MENUNGGU', label: 'Diproses' },
-  { value: 'DISETUJUI', label: 'Disetujui' },
+  { value: 'DISETUJUI', label: 'Disetujui & menunggu pembayaran' },
   { value: 'SELESAI', label: 'Selesai' },
   { value: 'DITOLAK', label: 'Ditolak' },
   { value: 'GAGAL_DIBAYAR', label: 'Gagal dibayar' },
@@ -26,11 +26,31 @@ const allApplications = computed(() => db.pengajuan
   .filter(application => application.tipe === tipe && (!user.value?.nama || normalizedName(application.pemohon) === normalizedName(user.value.nama)))
   .slice()
   .reverse())
+const activeStatuses = ['MENUNGGU', 'DISETUJUI']
+onMounted(() => {
+  const activeApplication = allApplications.value.find(application => activeStatuses.includes(application.status))
+  if (activeApplication) activeFilter.value = activeApplication.status
+})
 const applications = computed(() => activeFilter.value === 'SEMUA'
   ? allApplications.value
   : allApplications.value.filter(application => application.status === activeFilter.value))
 const count = status => allApplications.value.filter(application => application.status === status).length
 const pageTitle = computed(() => tipe === 'baru' ? 'Riwayat pengajuan lapak' : 'Riwayat perpanjangan lapak')
+const paymentDeadline = application => {
+  const invoice = db.retribusiTagihan.find(item => item.pengajuanId === application.id)
+  if (invoice?.batasPembayaran) return invoice.batasPembayaran
+  const approvedAt = application.ditinjauPada || application.disetujuiPada
+  if (!approvedAt) return ''
+  const deadline = new Date(approvedAt)
+  deadline.setDate(deadline.getDate() + 3)
+  return deadline.toISOString()
+}
+const paymentDeadlineLabel = application => {
+  const deadline = paymentDeadline(application)
+  return deadline
+    ? new Date(deadline).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })
+    : 'maksimal 3 hari setelah disetujui'
+}
 const statusInfo = status => ({
   MENUNGGU: { label: 'Sedang diverifikasi', tone: 'pending', short: 'Diproses' },
   DISETUJUI: { label: 'Pengajuan disetujui', tone: 'approved', short: 'Disetujui' },
@@ -78,9 +98,23 @@ const cancel = () => {
     <section class="history-summary" aria-label="Ringkasan status pengajuan">
       <div class="summary-intro"><span class="summary-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 4.5h14v16H5zM8 8h8M8 12h8m-8 4h5"></path></svg></span><div><strong>{{ allApplications.length }}</strong><span>Total pengajuan</span></div></div>
       <div class="summary-stat"><span class="summary-dot pending-dot"></span><div><strong>{{ count('MENUNGGU') }}</strong><span>Dalam proses</span></div></div>
-      <div class="summary-stat"><span class="summary-dot approved-dot"></span><div><strong>{{ count('DISETUJUI') + count('SELESAI') }}</strong><span>Disetujui / selesai</span></div></div>
+      <div class="summary-stat"><span class="summary-dot approved-dot"></span><div><strong>{{ count('DISETUJUI') + count('SELESAI') }}</strong><span>Disetujui &amp; menunggu pembayaran</span></div></div>
       <div class="summary-stat"><span class="summary-dot rejected-dot"></span><div><strong>{{ count('DITOLAK') }}</strong><span>Ditolak</span></div></div>
       <div class="summary-note"><span class="online-dot"></span>Data pengajuan Anda</div>
+    </section>
+
+    <section class="application-flow" aria-labelledby="history-flow-title">
+      <div class="flow-heading">
+        <div><p class="history-section-eyebrow">PANDUAN PROSES</p><h2 id="history-flow-title">Alur pengajuan lapak</h2></div>
+        <p>Gunakan panduan ini untuk mengetahui langkah berikutnya.</p>
+      </div>
+      <ol class="flow-steps">
+        <li><span class="flow-step-number">1</span><div><strong>Pilih lapak dan isi form</strong><p>Pilih lapak kosong, lalu lengkapi nama usaha dan barang yang dijual.</p></div></li>
+        <li><span class="flow-step-number">2</span><div><strong>Tunggu verifikasi UPT Pasar</strong><p>UPT Pasar memeriksa data dan dokumen pengajuan Anda.</p></div></li>
+        <li><span class="flow-step-number">3</span><div><strong>Bayar maksimal 3 hari</strong><p>Jika disetujui, lakukan pembayaran. Jika lewat, lapak dilepas kembali ke publik.</p></div></li>
+        <li><span class="flow-step-number">4</span><div><strong>Lapak menjadi milik Anda</strong><p>Lapak resmi tercatat setelah pembayaran berhasil diverifikasi.</p></div></li>
+        <li class="flow-step-rejected"><span class="flow-step-number">5</span><div><strong>Jika ditolak, ajukan ulang</strong><p>Periksa alasan penolakan dan pastikan form diisi dengan benar.</p></div></li>
+      </ol>
     </section>
 
     <section class="history-list-section" aria-label="Daftar pengajuan">
@@ -127,7 +161,7 @@ const cancel = () => {
               <span class="reason-icon" aria-hidden="true">!</span><div><strong>Catatan dari UPT Pasar</strong><p>{{ application.alasan }}</p></div>
             </div>
             <div v-else-if="application.status === 'MENUNGGU'" class="pending-note"><span class="pending-note-dot"></span>Pengajuan Anda sedang ditinjau. Anda masih dapat membatalkannya sebelum diproses.</div>
-            <div v-else-if="application.status === 'DISETUJUI'" class="approved-note"><span aria-hidden="true">✓</span>Pengajuan disetujui. Selesaikan pembayaran sewa untuk melanjutkan proses.</div>
+            <div v-else-if="application.status === 'DISETUJUI'" class="approved-note payment-deadline-note"><span aria-hidden="true">✓</span><div><strong>Pengajuan disetujui. Selesaikan pembayaran sebelum {{ paymentDeadlineLabel(application) }}.</strong><p>Batas pembayaran adalah 3 hari. Jika lewat, lapak akan dilepas kembali ke publik.</p></div></div>
             <div v-else-if="application.status === 'SELESAI'" class="approved-note"><span aria-hidden="true">✓</span>Pembayaran berhasil{{ application.dibayarPada ? ` pada ${new Date(application.dibayarPada).toLocaleDateString('id-ID')}` : '' }}. Lapak Anda sudah tercatat di Profil Usaha.</div>
             <div v-else-if="application.status === 'GAGAL_DIBAYAR'" class="rejection-reason"><span class="reason-icon" aria-hidden="true">!</span><div><strong>Tagihan tidak dibayar tepat waktu</strong><p>Batas pembayaran 3 hari telah terlewati. Hold lapak dilepas dan lapak dapat diajukan pedagang lain.</p></div></div>
             <div v-else-if="application.status === 'DIBATALKAN'" class="cancelled-note">Pengajuan ini telah dibatalkan{{ application.dibatalkanPada ? ` pada ${application.dibatalkanPada}` : '' }}.</div>
@@ -173,6 +207,21 @@ const cancel = () => {
 .history-eyebrow > span { width: 7px; height: 7px; border-radius: 50%; background: var(--daun); }
 .history-heading h1 { font-size: clamp(2rem, 3.1vw, 2.65rem); letter-spacing: -.04em; }
 .history-intro { max-width: 67ch; margin-top: 7px; color: var(--ink2); font-size: .89rem; }
+.application-flow { padding: 17px 19px 18px; border: 1px solid #dfe9dc; border-radius: 15px; background: #f7faf6; }
+.flow-heading { display: flex; align-items: end; justify-content: space-between; gap: 14px; }
+.history-section-eyebrow { color: var(--daun-dark); font-size: .62rem; font-weight: 700; letter-spacing: .1em; }
+.flow-heading h2 { margin-top: 4px; font-size: 1rem; }
+.flow-heading > p { max-width: 30ch; color: var(--ink2); font-size: .74rem; text-align: right; }
+.flow-steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; margin: 16px 0 0; padding: 0; list-style: none; }
+.flow-steps li { position: relative; display: grid; grid-template-rows: auto 1fr; gap: 8px; min-width: 0; padding: 0 14px; }
+.flow-steps li:first-child { padding-left: 0; }
+.flow-steps li:last-child { padding-right: 0; }
+.flow-steps li:not(:last-child)::after { position: absolute; top: 12px; right: -1px; left: 37px; height: 1px; background: #d3e2d0; content: ''; }
+.flow-step-number { position: relative; z-index: 1; display: grid; width: 25px; height: 25px; place-items: center; border: 1px solid #c9ddc7; border-radius: 50%; background: #e8f2e6; color: var(--daun-dark); font: 700 .68rem var(--f-d); }
+.flow-steps strong { display: block; max-width: 19ch; color: var(--ink-strong); font-size: .72rem; line-height: 1.3; }
+.flow-steps p { max-width: 23ch; margin-top: 4px; color: var(--ink2); font-size: .64rem; line-height: 1.45; }
+.flow-step-rejected .flow-step-number { border-color: #e7d4ca; background: #fff3ee; color: #9a5743; }
+.flow-step-rejected strong { color: #71483d; }
 .new-application-link { display: inline-flex; min-height: 41px; flex: none; align-items: center; gap: 7px; padding: 8px 13px; border: 1px solid var(--line-strong); border-radius: 9px; background: #fff; color: var(--daun-dark); font-size: .77rem; font-weight: 650; text-decoration: none; transition: background 150ms ease, border-color 150ms ease; }
 .new-application-link > span { font-size: 1.05rem; }
 .history-summary { display: flex; min-height: 77px; align-items: center; padding: 12px 17px; border: 1px solid var(--history-line); border-radius: 14px; background: #fff; }
@@ -246,6 +295,9 @@ const cancel = () => {
 .pending-note-dot { width: 6px; height: 6px; flex: none; border-radius: 50%; background: #c49336; }
 .approved-note { color: #426d47; }
 .approved-note > span { display: grid; width: 16px; height: 16px; flex: none; place-items: center; border-radius: 50%; background: #e6f1e5; color: #356a43; font-size: .64rem; font-weight: 700; }
+.payment-deadline-note { align-items: flex-start; }
+.payment-deadline-note strong { color: #356a43; font-size: .7rem; font-weight: 700; }
+.payment-deadline-note p { margin-top: 3px; color: #6d806e; font-size: .67rem; line-height: 1.4; }
 .cancelled-note { color: #7c877d; }
 .application-actions { display: flex; max-width: 1000px; min-height: 31px; align-items: center; gap: 12px; margin: 12px 0 0 54px; }
 .application-id { color: #9aa49a; font-size: .58rem; font-weight: 650; letter-spacing: .06em; }
@@ -284,7 +336,15 @@ const cancel = () => {
 }
 @media (max-width: 640px) {
   .application-history { gap: 16px; }
+  .flow-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 18px; }
+  .flow-steps li:nth-child(3)::after { display: none; }
   .history-heading { align-items: flex-start; flex-direction: column; gap: 13px; }
+  .flow-heading { display: block; }
+  .flow-heading > p { margin-top: 5px; text-align: left; }
+  .flow-steps { grid-template-columns: 1fr; gap: 0; margin-top: 15px; }
+  .flow-steps li, .flow-steps li:first-child, .flow-steps li:last-child { grid-template-columns: auto 1fr; grid-template-rows: auto; gap: 10px; padding: 0 0 15px; }
+  .flow-steps li:not(:last-child)::after { top: 25px; right: auto; bottom: 0; left: 12px; width: 1px; height: auto; }
+  .flow-steps strong, .flow-steps p { max-width: none; }
   .history-heading h1 { font-size: 2rem; }
   .history-intro { font-size: .82rem; }
   .history-summary { min-height: 0; flex-wrap: wrap; row-gap: 13px; padding: 13px 10px; }
