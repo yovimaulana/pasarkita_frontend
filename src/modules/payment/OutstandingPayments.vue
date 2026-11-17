@@ -28,6 +28,11 @@ const offlineProofInput = ref(null)
 const lastRecordedPayment = ref(null)
 const invoiceRevision = ref(0)
 const confirmationOpen = ref(false)
+const offlineQueueOpen = ref(false)
+const offlineSyncing = ref(false)
+const offlineQueue = ref([
+  { id: 'OFF-261117-01', invoiceId: 'INV-DEMO-OFFLINE', pemohon: 'Contoh catatan offline (simulasi)', total: 0, createdAt: new Date().toISOString() }
+])
 const offlineBanks = [
   { id: 'BRI', nama: 'Bank BRI', nomor: '0000-01-000000-00-0', atasNama: 'UPT Pasar Kita' },
   { id: 'BNI', nama: 'Bank BNI', nomor: '0000-0000-0000-000', atasNama: 'UPT Pasar Kita' },
@@ -268,6 +273,16 @@ const confirmSaveOfflinePayment = () => {
 const cancelSaveOfflinePayment = () => {
   confirmationOpen.value = false
 }
+const syncOfflineQueue = () => {
+  if (!offlineQueue.value.length || offlineSyncing.value) return
+  offlineSyncing.value = true
+  window.setTimeout(() => {
+    offlineQueue.value = []
+    offlineSyncing.value = false
+    offlineQueueOpen.value = false
+    toast('Catatan offline berhasil disinkronkan.')
+  }, 650)
+}
 const clearFilters = () => {
   query.value = ''
   typeFilter.value = 'SEMUA'
@@ -309,6 +324,23 @@ onActivated(refreshInvoices)
       <div><strong>Pembayaran berhasil dicatat oleh petugas</strong><p>Invoice {{ lastRecordedPayment.invoiceId }} · {{ lastRecordedPayment.pemohon || 'Pedagang' }} · Lapak {{ lastRecordedPayment.kode || 'Retribusi pasar' }}</p><small>Dicatat oleh <b>{{ lastRecordedPayment.dicatatOleh }}</b> pada {{ formatDate(lastRecordedPayment.dicatatPada) }}.</small></div>
       <button type="button" aria-label="Tutup notifikasi pencatatan pembayaran" @click="lastRecordedPayment = null">×</button>
     </div>
+    <section class="offline-sync-panel" aria-label="Status sinkronisasi catatan offline">
+      <div class="offline-sync-summary">
+        <span class="offline-sync-icon" aria-hidden="true">↕</span>
+        <div><strong>Catatan offline & sinkronisasi</strong><p>{{ offlineQueue.length ? `${offlineQueue.length} catatan tersimpan di perangkat dan menunggu koneksi.` : 'Semua catatan offline sudah tersinkronkan.' }}</p></div>
+        <span class="connection-badge"><i></i>{{ offlineQueue.length ? 'Menunggu sync' : 'Tersinkron' }}</span>
+        <button type="button" class="offline-sync-toggle" @click="offlineQueueOpen = !offlineQueueOpen">{{ offlineQueueOpen ? 'Sembunyikan' : 'Lihat antrean' }}</button>
+      </div>
+      <div v-if="offlineQueueOpen" class="offline-sync-detail">
+        <div v-if="offlineQueue.length" class="offline-queue-item">
+          <span class="offline-queue-state">SIMULASI</span>
+          <div><strong>{{ offlineQueue[0].id }}</strong><small>{{ offlineQueue[0].pemohon }} · dibuat {{ formatDate(offlineQueue[0].createdAt) }}</small></div>
+          <span class="offline-queue-waiting">Menunggu koneksi</span>
+        </div>
+        <p v-else class="offline-sync-empty">Tidak ada catatan yang menunggu sinkronisasi.</p>
+        <button v-if="offlineQueue.length" type="button" class="offline-sync-action" :disabled="offlineSyncing" @click="syncOfflineQueue">{{ offlineSyncing ? 'Menyinkronkan…' : 'Sinkronkan sekarang' }} <span aria-hidden="true">→</span></button>
+      </div>
+    </section>
     <section class="queue-panel" aria-label="Daftar tagihan menunggu pembayaran">
       <header class="queue-heading"><div><h2>Lapak menunggu pembayaran</h2><p>Pilih lapak di peta atau daftar untuk melihat seluruh tagihannya.</p></div><span class="queue-count">{{ pendingStalls.length }} lapak</span></header>
       <div class="queue-toolbar">
@@ -456,6 +488,27 @@ onActivated(refreshInvoices)
 .recorded-payment-notice p,.recorded-payment-notice small { color:#708171; font-size:9px; line-height:1.4; }
 .recorded-payment-notice small b { color:#4d654f; }
 .recorded-payment-notice > button { border:0; background:transparent; color:#789079; cursor:pointer; font-size:17px; line-height:1; }
+.offline-sync-panel { margin:12px 0 15px; overflow:hidden; border:1px solid #d8e4d7; border-radius:10px; background:#f7fbf5; }
+.offline-sync-summary { display:flex; align-items:center; gap:9px; padding:11px 13px; }
+.offline-sync-icon { display:grid; width:27px; height:27px; flex:none; place-items:center; border-radius:8px; color:#4f7957; background:#e4f0e2; font-size:16px; font-weight:800; }
+.offline-sync-summary > div { display:grid; min-width:0; flex:1; gap:3px; }
+.offline-sync-summary strong { color:#3e6145; font-size:10px; }
+.offline-sync-summary p { color:#7c8f7e; font-size:8px; line-height:1.35; }
+.connection-badge { display:inline-flex; align-items:center; gap:5px; flex:none; border-radius:99px; padding:5px 7px; color:#8a6b2e; background:#fff7e5; font-size:8px; font-weight:700; white-space:nowrap; }
+.connection-badge i { width:5px; height:5px; border-radius:50%; background:#c18b32; }
+.offline-sync-toggle,.offline-sync-action { flex:none; border:0; color:#4d7954; background:transparent; font-size:8px; font-weight:750; cursor:pointer; white-space:nowrap; }
+.offline-sync-toggle:hover,.offline-sync-action:hover { color:#294d31; text-decoration:underline; }
+.offline-sync-detail { display:flex; align-items:center; gap:10px; border-top:1px solid #e4eee2; padding:10px 13px; background:#fff; }
+.offline-queue-item { display:flex; align-items:center; gap:8px; min-width:0; flex:1; }
+.offline-queue-state { flex:none; border-radius:4px; padding:4px 5px; color:#8a6b2e; background:#fff4d8; font-size:7px; font-weight:800; letter-spacing:.04em; }
+.offline-queue-item > div { display:grid; min-width:0; gap:3px; }
+.offline-queue-item strong { color:#4a5e4d; font-size:9px; }
+.offline-queue-item small { overflow:hidden; color:#8b978c; font-size:8px; text-overflow:ellipsis; white-space:nowrap; }
+.offline-queue-waiting { flex:none; color:#a17b32; font-size:8px; }
+.offline-sync-empty { flex:1; color:#7c8f7e; font-size:9px; }
+.offline-sync-action { border-radius:5px; padding:7px 8px; color:#fff; background:#5c8960; text-decoration:none; }
+.offline-sync-action:hover { color:#fff; background:#416d48; text-decoration:none; }
+.offline-sync-action:disabled { cursor:wait; opacity:.65; }
 .queue-panel { overflow:hidden; border:1px solid var(--pay-line); border-radius:12px; background:#fff; }
 .queue-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:17px 19px 13px; }
 .queue-heading h2 { font-size:18px; letter-spacing:-.03em; }
@@ -678,6 +731,13 @@ onActivated(refreshInvoices)
 @media (max-width:920px) { .summary-strip { grid-template-columns:repeat(2,minmax(0,1fr)); } .summary-item:nth-child(2) { border-right:0; } .summary-item:nth-child(-n+2) { border-bottom:1px solid var(--pay-line); } }
 @media (max-width:680px) {
   .page-heading { align-items:flex-start; flex-direction:column; }
+  .offline-sync-summary { align-items:flex-start; flex-wrap:wrap; }
+  .offline-sync-summary > div { flex-basis:calc(100% - 38px); }
+  .connection-badge { margin-left:36px; }
+  .offline-sync-toggle { margin-left:auto; }
+  .offline-sync-detail { align-items:flex-start; flex-wrap:wrap; }
+  .offline-queue-item { flex-basis:100%; }
+  .offline-sync-action { margin-left:auto; }
   .summary-item { min-height:74px; padding:11px 12px; }
   .summary-item strong { font-size:17px; }
   .queue-toolbar { align-items:stretch; }
