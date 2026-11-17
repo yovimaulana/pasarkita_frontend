@@ -62,7 +62,16 @@ export const db = reactive({
   registrasi: [
     { id: 1, nama: 'Rahmat Hidayat', role: 'PEDAGANG', nik: '3273010101900001', alamat: 'Jl. Pasar Baru No. 12, Kelurahan Sukamaju, Kota Bandung', wa: '081234567890', status: 'PENDING', alasan: '', oleh: '', diajukanPada: '2026-11-01T09:30:00.000Z', fotoKtp: '' },
     { id: 2, nama: 'Sari Wulandari', role: 'PETUGAS', nik: '3273010101900002', alamat: 'Jl. Melati No. 8, Kecamatan Coblong, Kota Bandung', wa: '081298765432', status: 'KOREKSI', alasan: 'Foto KTP buram', oleh: 'Pak Hendra (UPT)', diajukanPada: '2026-10-29T04:15:00.000Z', ditolakPada: '2026-10-30T06:20:00.000Z', fotoKtp: '' },
-    { id: 3, nama: 'Bu Sri', role: 'PEDAGANG', nik: '3273010101900003', alamat: 'Jl. Cibaduyut No. 4, Kota Bandung', wa: '081355566778', status: 'APPROVED', alasan: '', oleh: 'Pak Hendra (UPT)', diajukanPada: '2026-10-27T02:00:00.000Z', disetujuiPada: '2026-10-28T07:45:00.000Z', fotoKtp: '' }],
+    { id: 3, nama: 'Bu Sri', role: 'PEDAGANG', nik: '3273010101900003', alamat: 'Jl. Cibaduyut No. 4, Kota Bandung', wa: '081355566778', status: 'APPROVED', alasan: '', oleh: 'Pak Hendra (UPT)', diajukanPada: '2026-10-27T02:00:00.000Z', disetujuiPada: '2026-10-28T07:45:00.000Z', fotoKtp: '' },
+    { id: 4, nama: 'Pak Anwar', role: 'PEDAGANG', nik: '3273010101900004', alamat: 'Jl. Terusan Pasirkoja No. 18, Kota Bandung', wa: '081234567891', status: 'APPROVED', alasan: '', oleh: 'Pak Hendra (UPT)', diajukanPada: '2026-10-25T02:00:00.000Z', disetujuiPada: '2026-10-26T07:45:00.000Z', fotoKtp: '' },
+    { id: 5, nama: 'Mak Yati', role: 'PEDAGANG', nik: '3273010101900005', alamat: 'Jl. Babakan Ciparay No. 7, Kota Bandung', wa: '081234567892', status: 'PENDING', alasan: '', oleh: '', diajukanPada: '2026-11-03T02:00:00.000Z', fotoKtp: '' },
+    { id: 6, nama: 'Sumber Rejeki', role: 'PEDAGANG', nik: '3273010101900006', alamat: 'Jl. Kopo No. 22, Kota Bandung', wa: '081234567893', status: 'APPROVED', alasan: '', oleh: 'Pak Hendra (UPT)', diajukanPada: '2026-10-23T02:00:00.000Z', disetujuiPada: '2026-10-24T07:45:00.000Z', fotoKtp: '' },
+    { id: 7, nama: 'Tani Makmur', role: 'PEDAGANG', nik: '3273010101900007', alamat: 'Jl. Leuwigajah No. 11, Kota Bandung', wa: '081234567894', status: 'PENDING', alasan: '', oleh: '', diajukanPada: '2026-11-04T02:00:00.000Z', fotoKtp: '' },
+    { id: 8, nama: 'Berkah Jaya', role: 'PEDAGANG', nik: '3273010101900008', alamat: 'Jl. Cibaduyut No. 31, Kota Bandung', wa: '081234567895', status: 'APPROVED', alasan: '', oleh: 'Pak Hendra (UPT)', diajukanPada: '2026-10-21T02:00:00.000Z', disetujuiPada: '2026-10-22T07:45:00.000Z', fotoKtp: '' },
+    { id: 9, nama: 'Pak Dedi', role: 'PEDAGANG', nik: '3273010101900009', alamat: 'Jl. Astanaanyar No. 5, Kota Bandung', wa: '081234567896', status: 'PENDING', alasan: '', oleh: '', diajukanPada: '2026-11-05T02:00:00.000Z', fotoKtp: '' },
+    { id: 10, nama: 'Ibu Lilis', role: 'PEDAGANG', nik: '3273010101900010', alamat: 'Jl. Sukajadi No. 14, Kota Bandung', wa: '081234567897', status: 'APPROVED', alasan: '', oleh: 'Pak Hendra (UPT)', diajukanPada: '2026-10-19T02:00:00.000Z', disetujuiPada: '2026-10-20T07:45:00.000Z', fotoKtp: '' },
+    { id: 11, nama: 'Segar Abadi', role: 'PEDAGANG', nik: '3273010101900011', alamat: 'Jl. Pasteur No. 9, Kota Bandung', wa: '081234567898', status: 'PENDING', alasan: '', oleh: '', diajukanPada: '2026-11-06T02:00:00.000Z', fotoKtp: '' },
+    { id: 12, nama: 'Kembang Kita', role: 'PEDAGANG', nik: '3273010101900012', alamat: 'Jl. Antapani No. 27, Kota Bandung', wa: '081234567899', status: 'APPROVED', alasan: '', oleh: 'Pak Hendra (UPT)', diajukanPada: '2026-10-17T02:00:00.000Z', disetujuiPada: '2026-10-18T07:45:00.000Z', fotoKtp: '' }],
   retribusi: [
     { id: 1, komponen: 'Kios', jenis: 'Layanan', harga: 3000, edit: '12 Okt 2026 · Pak Hendra' },
     { id: 2, komponen: 'Los', jenis: 'Layanan', harga: 3000, edit: '12 Okt 2026 · Pak Hendra' },
@@ -70,8 +79,8 @@ export const db = reactive({
     { id: 4, komponen: 'Toko > 5 m', jenis: 'Layanan', harga: 10000, edit: '1 Okt 2026 · Pak Hendra' },
     { id: 5, komponen: 'Pelataran pasar', jenis: 'Layanan', harga: 3000, edit: '1 Okt 2026 · Pak Hendra' }],
   lapak: clone(stalls),
-  milik: [{ id: 1, kode: 'A-3', nama: 'Warung Bu Sri', barang: ['Beras Premium', 'Gula Pasir'], mulai: '2026-01-01', akhir: '2026-11-20' },
-          { id: 2, kode: 'B-6', nama: 'Sayur Bu Sri', barang: ['Tomat', 'Wortel'], mulai: '2026-06-01', akhir: '2026-12-01' }],
+  milik: [{ id: 1, kode: 'A-3', nama: 'Warung Bu Sri', pemilik: 'Bu Sri', barang: ['Beras Premium', 'Gula Pasir'], mulai: '2026-01-01', akhir: '2026-11-20' },
+          { id: 2, kode: 'B-6', nama: 'Sayur Bu Sri', pemilik: 'Bu Sri', barang: ['Tomat', 'Wortel'], mulai: '2026-06-01', akhir: '2026-12-01' }],
   pengajuan: [{ id: 1, tipe: 'baru', kode: 'C-2', nama: 'Kios Baru Rahmat', pemohon: 'Rahmat Hidayat', barang: ['Pisang'], status: 'MENUNGGU', alasan: '', tgl: '1 Nov 2026', harga: 2250000 },
               { id: 2, tipe: 'baru', kode: 'A-9', nama: 'Toko Sari', pemohon: 'Bu Sri', barang: ['Pakaian Anak'], status: 'DITOLAK', alasan: 'Dokumen izin belum lengkap', tgl: '20 Okt 2026', ditolakPada: '21 Okt 2026', ditolakOleh: 'Pak Hendra (UPT)', harga: 2700000 }],
   retribusiTagihan: [

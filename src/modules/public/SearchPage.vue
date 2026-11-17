@@ -59,7 +59,7 @@ const statusClass = status => ({ AVAILABLE: 'available', BOOKED: 'booked', NOT_A
         <thead><tr><th scope="col">Lapak &amp; pedagang</th><th scope="col">Lokasi</th><th scope="col">Jenis lapak</th><th scope="col">Komoditas</th></tr></thead>
         <tbody>
           <tr v-for="s in hasil" :key="s.id">
-            <td><div class="stall-identity"><span class="stall-code">{{ s.kode }}</span><div><strong>{{ s.nama }}</strong><span>Pedagang pasar</span></div></div></td>
+            <td><div class="stall-identity"><span class="stall-code">{{ s.kode }}</span><div><strong>{{ s.nama }}</strong><span>{{ s.pemilik || 'Pedagang pasar' }}</span></div></div></td>
             <td class="location-cell">{{ s.lokasi }}</td>
             <td>{{ TIPE[s.tipe] }}</td>
             <td><div class="commodity-list"><span v-for="b in s.barang.slice(0, 2)" :key="b" class="commodity-tag">{{ b }}</span><span v-if="s.barang.length > 2" class="commodity-more">+{{ s.barang.length - 2 }}</span></div></td>

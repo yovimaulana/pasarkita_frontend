@@ -11,7 +11,18 @@ export const KOMODITAS = {
   'Pakaian': ['Pakaian Sekolah', 'Pakaian Anak', 'Pakaian Dewasa']
 }
 export const TIPE = { KIOS: 'Kios', LOS: 'Los', TOKO5: 'Toko 5 m', TOKO5P: 'Toko > 5 m', PELATARAN: 'Pelataran' }
-const names = ['Bu Sri', 'Pak Anwar', 'Mak Yati', 'Sumber Rejeki', 'Tani Makmur', 'Berkah Jaya', 'Pak Dedi', 'Ibu Lilis', 'Segar Abadi', 'Kembang Kita']
+const merchantProfiles = [
+  { pemilik: 'Bu Sri', nama: 'Warung Bu Sri', barang: ['Beras Premium', 'Gula Pasir'] },
+  { pemilik: 'Pak Anwar', nama: 'Kios Anwar Jaya', barang: ['Cabai Rawit Merah', 'Bawang Merah'] },
+  { pemilik: 'Mak Yati', nama: 'Warung Mak Yati', barang: ['Ikan Kembung', 'Udang'] },
+  { pemilik: 'Sumber Rejeki', nama: 'Toko Sumber Rejeki', barang: ['Tomat', 'Wortel', 'Kangkung'] },
+  { pemilik: 'Tani Makmur', nama: 'Lapak Tani Makmur', barang: ['Pisang', 'Mangga'] },
+  { pemilik: 'Berkah Jaya', nama: 'Kios Berkah Jaya', barang: ['Pakaian Anak'] },
+  { pemilik: 'Pak Dedi', nama: 'Kios Dedi Sejahtera', barang: ['Telur Ayam Ras', 'Daging Ayam Ras'] },
+  { pemilik: 'Ibu Lilis', nama: 'Warung Lilis', barang: ['Beras Premium', 'Minyak Goreng'] },
+  { pemilik: 'Segar Abadi', nama: 'Kios Segar Abadi', barang: ['Jeruk', 'Apel'] },
+  { pemilik: 'Kembang Kita', nama: 'Lapak Kembang Kita', barang: ['Pisang', 'Mangga'] }
+]
 const sells = [['Beras Premium', 'Gula Pasir'], ['Cabai Rawit Merah', 'Bawang Merah'], ['Ikan Kembung', 'Udang'], ['Tomat', 'Wortel', 'Kangkung'], ['Pisang', 'Mangga'], ['Pakaian Anak'], ['Telur Ayam Ras', 'Daging Ayam Ras']]
 export const stalls = (() => {
   const out = []; let i = 0
@@ -21,9 +32,22 @@ export const stalls = (() => {
       out.push({ id: i, kode: `${b}-${r * 4 + c + 1}`, x: bx + c * 52, y: 70 + r * 78 + (r > 1 ? 36 : 0), w: 46, h: 62,
         tipe: b === 'A' ? 'KIOS' : b === 'B' ? (c % 2 ? 'LOS' : 'TOKO5') : (r > 2 ? 'PELATARAN' : 'TOKO5P'),
         status: k < 5 ? 'BOOKED' : k < 9 ? 'AVAILABLE' : 'NOT_AVAILABLE', harga: 1800000 + (i % 5) * 450000,
-        lokasi: `Blok ${b}, baris ${r + 1}`, nama: k < 5 ? names[i % 10] : '', barang: k < 5 ? sells[i % 7] : [], claimed: k === 6 })
+        lokasi: `Blok ${b}, baris ${r + 1}`, nama: k < 5 ? merchantProfiles[i % 10].nama : '', pemilik: k < 5 ? merchantProfiles[i % 10].pemilik : '', barang: k < 5 ? merchantProfiles[i % 10].barang : [], claimed: k === 6 })
       i++
     }
+  const seededOwnership = {
+    'A-3': merchantProfiles[0],
+    'B-6': { ...merchantProfiles[0], nama: 'Sayur Bu Sri', barang: ['Tomat', 'Wortel'] }
+  }
+  out.forEach(stall => {
+    const profile = seededOwnership[stall.kode]
+    if (!profile) return
+    stall.status = 'BOOKED'
+    stall.nama = profile.nama
+    stall.pemilik = profile.pemilik
+    stall.barang = profile.barang
+    stall.claimed = true
+  })
   return out
 })()
 export const harga = Object.values(KOMODITAS).flat().slice(0, 12).map((n, i) => {
