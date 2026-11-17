@@ -1,7 +1,7 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
 
-const form = reactive({ nama: '', nik: '', wa: '', pw: '', role: 'PEDAGANG' })
+const form = reactive({ nama: '', nik: '', alamat: '', wa: '', pw: '', role: 'PEDAGANG' })
 const documents = reactive({ ktp: null, roleDocument: null })
 const done = ref(false)
 const tried = ref(false)
@@ -23,6 +23,7 @@ const roleDocumentLabel = computed(() => ({
 const errors = computed(() => ({
   nama: !form.nama.trim() ? 'Nama lengkap wajib diisi.' : '',
   nik: !/^\d{16}$/.test(form.nik) ? 'NIK harus terdiri dari 16 digit.' : '',
+  alamat: form.alamat.trim().length < 10 ? 'Alamat lengkap wajib diisi (minimal 10 karakter).' : '',
   wa: !/^08\d{8,12}$/.test(form.wa) ? 'Masukkan nomor WhatsApp aktif, diawali 08.' : '',
   pw: !(form.pw.length >= 8 && /[^A-Za-z0-9]/.test(form.pw)) ? 'Gunakan minimal 8 karakter dan satu karakter spesial.' : '',
   ktp: !documents.ktp ? 'Foto KTP wajib dilampirkan.' : '',
@@ -98,6 +99,7 @@ watch(() => form.role, () => {
             <div class="register-fields">
               <label class="register-field name-field" for="reg-name"><span>Nama lengkap <b>*</b></span><input id="reg-name" v-model="form.nama" type="text" autocomplete="name" placeholder="Sesuai identitas" :aria-invalid="Boolean(tried && errors.nama)" aria-describedby="name-error"><small v-if="tried && errors.nama" id="name-error" class="field-error" role="alert">{{ errors.nama }}</small></label>
               <label class="register-field" for="reg-nik"><span>NIK <b>*</b></span><input id="reg-nik" :value="form.nik" type="text" inputmode="numeric" autocomplete="off" maxlength="16" placeholder="16 digit NIK" :aria-invalid="Boolean(tried && errors.nik)" aria-describedby="nik-hint nik-error" @input="updateDigits('nik', $event, 16)"><small id="nik-hint">{{ form.nik.length }}/16 digit</small><small v-if="tried && errors.nik" id="nik-error" class="field-error" role="alert">{{ errors.nik }}</small></label>
+              <label class="register-field address-field" for="reg-address"><span>Alamat lengkap <b>*</b></span><textarea id="reg-address" v-model="form.alamat" autocomplete="street-address" rows="2" placeholder="Jalan, nomor rumah, kelurahan, kecamatan, kota" :aria-invalid="Boolean(tried && errors.alamat)" aria-describedby="address-hint address-error"></textarea><small id="address-hint">Gunakan alamat tempat tinggal saat ini.</small><small v-if="tried && errors.alamat" id="address-error" class="field-error" role="alert">{{ errors.alamat }}</small></label>
               <label class="register-field" for="reg-wa"><span>Nomor WhatsApp <b>*</b></span><input id="reg-wa" :value="form.wa" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="08xxxxxxxxxx" :aria-invalid="Boolean(tried && errors.wa)" aria-describedby="wa-error" @input="updateDigits('wa', $event, 14)"><small v-if="tried && errors.wa" id="wa-error" class="field-error" role="alert">{{ errors.wa }}</small></label>
               <div class="register-field password-field"><label for="reg-password">Kata sandi <b>*</b></label><div class="password-input"><input id="reg-password" v-model="form.pw" :type="showPassword ? 'text' : 'password'" autocomplete="new-password" placeholder="Buat kata sandi" :aria-invalid="Boolean(tried && errors.pw)" aria-describedby="password-rules password-error"><button type="button" class="password-visibility" :aria-label="showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'" :aria-pressed="showPassword" @click="showPassword = !showPassword"><svg v-if="!showPassword" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.3-6 9.5-6 9.5 6 9.5 6-3.3 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5"/></svg><svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="m3 3 18 18M10.6 6.2A10.7 10.7 0 0 1 12 6c6.2 0 9.5 6 9.5 6a14.5 14.5 0 0 1-3.1 3.8M6.2 6.3C3.8 8 2.5 12 2.5 12s3.3 6 9.5 6c1.2 0 2.2-.2 3.2-.6"/></svg></button></div><span id="password-rules" class="password-checks"><small v-for="check in passwordChecks" :key="check.label" :class="{ valid: check.valid }"><i aria-hidden="true"><svg v-if="check.valid" viewBox="0 0 12 12"><path d="m2 6 2.5 2.5L10 3"/></svg><span v-else></span></i>{{ check.label }}</small></span><small v-if="tried && errors.pw" id="password-error" class="field-error" role="alert">{{ errors.pw }}</small></div>
             </div>
@@ -175,12 +177,14 @@ watch(() => form.role, () => {
 .register-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px 14px; }
 .register-field { display:grid; align-content:start; gap:5px; min-width:0; color:#435446; font-size:12px; }
 .register-field > span,.password-field > label { color:#435446; font-size:13px; font-weight:700; }
-.register-field input,.password-input { width:100%; min-width:0; height:42px; border:1px solid #dce4d9; border-radius:7px; padding:0 10px; color:#304234; background:#fff; font:inherit; font-size:13px; transition:border-color .16s,outline-color .16s; }
-.register-field input::placeholder,.password-input input::placeholder { color:#929e93; }
-.register-field input:focus,.password-input:focus-within { border-color:#79a17b; outline:3px solid #e9f2e7; }
-.register-field input[aria-invalid="true"],.password-field:has([aria-invalid="true"]) .password-input { border-color:#bd7564; }
+.register-field input,.register-field textarea,.password-input { width:100%; min-width:0; height:42px; border:1px solid #dce4d9; border-radius:7px; padding:0 10px; color:#304234; background:#fff; font:inherit; font-size:13px; transition:border-color .16s,outline-color .16s; }
+.register-field textarea { height:auto; min-height:58px; padding:9px 10px; resize:vertical; line-height:1.45; }
+.register-field input::placeholder,.register-field textarea::placeholder,.password-input input::placeholder { color:#929e93; }
+.register-field input:focus,.register-field textarea:focus,.password-input:focus-within { border-color:#79a17b; outline:3px solid #e9f2e7; }
+.register-field input[aria-invalid="true"],.register-field textarea[aria-invalid="true"],.password-field:has([aria-invalid="true"]) .password-input { border-color:#bd7564; }
 .register-field > small { color:#68776a; font-size:11px; }
 .name-field { grid-column:1/-1; }
+.address-field { grid-column:1/-1; }
 .password-field { display:grid; align-content:start; gap:5px; min-width:0; }
 .password-input { display:flex; align-items:center; gap:7px; padding-right:5px; }
 .password-input input { height:38px; border:0; outline:0; padding:0; }
