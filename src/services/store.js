@@ -5,6 +5,19 @@ const clone = o => JSON.parse(JSON.stringify(o))
 export const TODAY = '2026-11-02'
 const addDays = (date, days) => new Date(date.getTime() + days * 864e5)
 const invoiceId = () => `INV-${Date.now().toString().slice(-8)}`
+const expiredQrSimulation = {
+  id: 'INV-DEMO-QR-EXPIRED', pengajuanId: null, tipe: 'perpanjang',
+  kode: 'B-6', nama: 'Simulasi QR kedaluwarsa', pemohon: 'Bu Sri',
+  jenis: 'Perpanjangan sewa lapak', periode: '6 bulan', nominal: 2250000,
+  status: 'MENUNGGU', denda: 0,
+  dibuatPada: new Date(Date.now() - 2 * 36e5).toISOString(),
+  batasPembayaran: addDays(new Date(), 2).toISOString(),
+  jatuhTempo: 'Simulasi', tanggalPerpanjangan: null,
+  barang: ['Tomat', 'Wortel'],
+  qrDibuatPada: new Date(Date.now() - 2 * 36e5).toISOString(),
+  qrExpiresAt: new Date(Date.now() - 36e5).toISOString(),
+  simulasi: true
+}
 export const createInvoiceForApplication = application => {
   const existing = db.retribusiTagihan.find(invoice => invoice.pengajuanId === application.id)
   if (existing) return existing
@@ -64,7 +77,8 @@ export const db = reactive({
   retribusiTagihan: [
     serviceInvoice('INV-2611-07', 'A-3', 'Warung Bu Sri', 'Bu Sri', 90000, 2026, 11),
     serviceInvoice('INV-2610-07', 'B-6', 'Sayur Bu Sri', 'Bu Sri', 90000, 2026, 10),
-    serviceInvoice('INV-2606-02', 'A-3', 'Warung Bu Sri', 'Bu Sri', 90000, 2026, 6, 'SELESAI', 4)
+    serviceInvoice('INV-2606-02', 'A-3', 'Warung Bu Sri', 'Bu Sri', 90000, 2026, 6, 'SELESAI', 4),
+    expiredQrSimulation
   ],
   riwayatPembayaran: [],
   tiket: [

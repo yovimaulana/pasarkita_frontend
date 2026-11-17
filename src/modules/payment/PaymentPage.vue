@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
 import { db, expirePendingInvoices } from '@/services/store'
 import { rupiah } from '@/services/mock'
@@ -21,11 +21,12 @@ const historyType = ref('SEMUA')
 const historyPage = ref(1)
 const historyPageSize = 8
 const clock = ref(Date.now())
+const qrPanel = ref(null)
 let clockTimer, expiryTimer
 
 const normalizeName = name => (name || '').replace(/\s*\([^)]*\)$/, '').trim().toLocaleLowerCase('id')
 const invoices = computed(() => db.retribusiTagihan
-  .filter(invoice => !user.value?.nama || normalizeName(invoice.pemohon) === normalizeName(user.value.nama))
+  .filter(invoice => invoice.simulasi || !user.value?.nama || normalizeName(invoice.pemohon) === normalizeName(user.value.nama))
   .slice()
   .sort((a, b) => new Date(b.dibuatPada || 0) - new Date(a.dibuatPada || 0)))
 const pendingInvoices = computed(() => invoices.value.filter(invoice => invoice.status === 'MENUNGGU'))
@@ -59,6 +60,11 @@ watch(historyPageCount, count => { if (historyPage.value > count) historyPage.va
 const activeInvoice = computed(() => invoices.value.find(invoice => invoice.id === activeInvoiceId.value) || null)
 const qrSecondsLeft = computed(() => activeInvoice.value?.qrExpiresAt ? Math.max(0, Math.ceil((new Date(activeInvoice.value.qrExpiresAt).getTime() - clock.value) / 1000)) : 0)
 const qrTimeLabel = computed(() => `${String(Math.floor(qrSecondsLeft.value / 60)).padStart(2, '0')}:${String(qrSecondsLeft.value % 60).padStart(2, '0')}`)
+watch(qrSecondsLeft, (seconds, previousSeconds) => {
+  if (previousSeconds > 0 && seconds === 0 && activeInvoice.value?.status === 'MENUNGGU') {
+    toast('QR pembayaran sudah kadaluarsa. Buat QR baru untuk melanjutkan.', 'err')
+  }
+})
 const lateDays = invoice => paymentLateDays(invoice, clock.value)
 const fineAmount = invoice => paymentFine(invoice, clock.value)
 const invoiceTotal = invoice => paymentTotal(invoice, clock.value)
@@ -114,6 +120,23 @@ const makeQr = invoice => {
   invoice.qrExpiresAt = new Date(Date.now() + 60 * 60 * 1000).toISOString()
   clock.value = Date.now()
   activeInvoiceId.value = invoice.id
+  nextTick(() => {
+    if (window.matchMedia('(max-width: 760px)').matches) {
+      qrPanel.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }
+  })
+}
+
+const showExpiredQr = invoice => {
+  if (!invoice?.simulasi || invoice.status !== 'MENUNGGU') return
+  invoice.qrExpiresAt = new Date(Date.now() - 1000).toISOString()
+  activeInvoiceId.value = invoice.id
+  clock.value = Date.now()
+  nextTick(() => {
+    if (window.matchMedia('(max-width: 760px)').matches) {
+      qrPanel.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }
+  })
 }
 
 const addMonths = (dateKey, months) => {
@@ -206,6 +229,10 @@ onMounted(() => {
     const match = pendingInvoices.value.find(invoice => String(invoice.pengajuanId) === String(targetApplication))
     if (match) makeQr(match)
   }
+  if (route.query.qr === 'expired') {
+    const simulation = invoices.value.find(invoice => invoice.simulasi && invoice.status === 'MENUNGGU' && invoice.qrExpiresAt)
+    if (simulation) activeInvoiceId.value = simulation.id
+  }
 })
 onUnmounted(() => { clearInterval(clockTimer); clearInterval(expiryTimer) })
 </script>
@@ -242,7 +269,7 @@ onUnmounted(() => { clearInterval(clockTimer); clearInterval(expiryTimer) })
               <template v-else><span>Bayar sebelum <strong>{{ formatDate(invoice.rentangPembayaran?.akhir || invoice.batasPembayaran) }}</strong> agar tidak terkena denda.</span></template>
             </div>
             <div v-if="invoice.tipe !== 'layanan' && invoice.barang?.length" class="invoice-goods"><span v-for="good in invoice.barang.slice(0, 3)" :key="good">{{ good }}</span><span v-if="invoice.barang.length > 3" class="goods-overflow">+{{ invoice.barang.length - 3 }}</span></div>
-            <footer class="invoice-card-footer"><div class="amount-block"><span>{{ invoice.tipe === 'layanan' ? 'Total retribusi' : 'Tagihan sewa' }} · {{ invoice.periode || '6 bulan' }}</span><strong>{{ rupiah(invoiceTotal(invoice)) }}</strong><small v-if="invoice.tipe === 'layanan' && lateDays(invoice)">{{ rupiah(invoice.nominal) }} retribusi + {{ rupiah(fineAmount(invoice)) }} denda</small></div><div class="invoice-actions"><span class="invoice-deadline" :class="{ urgent: daysLeft(invoice) <= 1 || lateDays(invoice) > 0 }"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"></circle><path d="M10 6v4l2.5 1.5"></path></svg>{{ dueLabel(invoice) }}</span><button class="btn alt pay-button" type="button" @click="makeQr(invoice)">{{ activeInvoiceId === invoice.id && qrSecondsLeft > 0 ? 'Tampilkan QR' : 'Buat QR bayar' }} <span aria-hidden="true">→</span></button></div></footer>
+            <footer class="invoice-card-footer"><div class="amount-block"><span>{{ invoice.tipe === 'layanan' ? 'Total retribusi' : 'Tagihan sewa' }} · {{ invoice.periode || '6 bulan' }}</span><strong>{{ rupiah(invoiceTotal(invoice)) }}</strong><small v-if="invoice.tipe === 'layanan' && lateDays(invoice)">{{ rupiah(invoice.nominal) }} retribusi + {{ rupiah(fineAmount(invoice)) }} denda</small></div><div class="invoice-actions"><span class="invoice-deadline" :class="{ urgent: daysLeft(invoice) <= 1 || lateDays(invoice) > 0 }"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"></circle><path d="M10 6v4l2.5 1.5"></path></svg>{{ dueLabel(invoice) }}</span><button v-if="invoice.simulasi" class="btn alt pay-button expired-demo-button" type="button" @click.stop="showExpiredQr(invoice)">Lihat QR kedaluwarsa <span aria-hidden="true">→</span></button><button v-else class="btn alt pay-button" type="button" @click="makeQr(invoice)">{{ activeInvoiceId === invoice.id && qrSecondsLeft > 0 ? 'Tampilkan QR' : 'Buat QR bayar' }} <span aria-hidden="true">→</span></button></div></footer>
           </article>
           <div v-if="!pendingInvoices.length" class="empty-payment-state"><div class="payment-empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 5h14v14H5zM8 9h8m-8 4h8m-8 3h4"></path><path d="m8 3 2 2 4-3"></path></svg></div><h3>Tidak ada tagihan yang perlu dibayar</h3><p>Tagihan sewa lapak yang disetujui akan muncul di sini. Seluruh pembayaran Anda juga tersedia pada riwayat transaksi.</p><button class="text-action" type="button" @click="activeTab = 'RIWAYAT'">Lihat riwayat transaksi <span aria-hidden="true">→</span></button></div>
         </div>
@@ -298,7 +325,7 @@ onUnmounted(() => { clearInterval(clockTimer); clearInterval(expiryTimer) })
         </div>
       </section>
 
-      <aside class="qr-panel" aria-live="polite" aria-label="Pembayaran QR">
+      <aside ref="qrPanel" :class="['qr-panel', { 'qr-panel-expired': activeInvoice && activeInvoice.status === 'MENUNGGU' && !qrSecondsLeft }]" aria-live="polite" aria-label="Pembayaran QR">
         <template v-if="activeInvoice && activeInvoice.status === 'MENUNGGU' && qrSecondsLeft > 0">
           <div class="qr-panel-heading"><span class="qr-overline">PEMBAYARAN LAPAK</span><span class="qr-live"><i></i>QR aktif</span></div>
           <h2>Scan untuk membayar</h2><p class="qr-subtitle">Arahkan aplikasi mobile banking atau e-wallet ke QR di bawah.</p>
@@ -310,10 +337,21 @@ onUnmounted(() => { clearInterval(clockTimer); clearInterval(expiryTimer) })
           <button class="regenerate-button" type="button" @click="makeQr(activeInvoice)">Buat QR baru</button>
         </template>
         <template v-else-if="activeInvoice && activeInvoice.status === 'MENUNGGU' && !qrSecondsLeft">
-          <div class="qr-empty-symbol expired-symbol" aria-hidden="true">↻</div><span class="qr-overline">MASA BERLAKU SELESAI</span><h2>QR kedaluwarsa</h2><p class="qr-subtitle">{{ qrExpiredMessage(activeInvoice) }}</p><button class="btn alt regenerate-main" type="button" @click="makeQr(activeInvoice)">Buat QR pembayaran baru <span aria-hidden="true">→</span></button>
+          <div class="qr-expired-badge"><span aria-hidden="true">!</span> QR TIDAK AKTIF</div><div class="qr-empty-symbol expired-symbol" aria-hidden="true">↻</div><span class="qr-overline expired-overline">MASA BERLAKU SELESAI</span><h2>QR kedaluwarsa</h2><p class="qr-subtitle">QR sebelumnya sudah kadaluarsa. {{ qrExpiredMessage(activeInvoice) }}</p><button class="btn alt regenerate-main" type="button" @click="makeQr(activeInvoice)">Buat QR baru <span aria-hidden="true">→</span></button>
         </template>
         <template v-else>
-          <div class="qr-empty-state"><div class="qr-empty-symbol" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zm4 0h2v2h-2zm-4 4h2v2h-2zm4 0h2v2h-2z"></path></svg></div><span class="qr-overline">BAYAR DENGAN QR</span><h2>Pembayaran praktis dan mudah</h2><p>Pilih tagihan di sebelah kiri, lalu buat QR pembayaran. QR berlaku 1 jam dan dapat dibuat ulang selama tagihan masih aktif.</p><div class="qr-steps"><span><i>01</i>Pilih tagihan</span><span><i>02</i>Buat kode QR</span><span><i>03</i>Bayar sebelum jatuh tempo</span></div><div class="qr-deadline-note"><span class="deadline-pulse"></span>Tagihan sewa kedaluwarsa 3 hari setelah persetujuan UPT.</div></div>
+          <div class="qr-empty-state">
+            <div class="qr-empty-symbol" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zm4 0h2v2h-2zm-4 4h2v2h-2zm4 0h2v2h-2z"></path></svg></div>
+            <span class="qr-overline">PUSAT PEMBAYARAN QR</span>
+            <h2>Pilih tagihan untuk mulai membayar</h2>
+            <p>Pilih salah satu tagihan pada daftar di sebelah kiri, lalu tekan <strong>Buat QR bayar</strong>. Kode QR akan muncul di panel ini dan dapat dipindai melalui mobile banking atau e-wallet.</p>
+            <div class="qr-steps">
+              <span><i>01</i><b>Pilih tagihan aktif</b><small>Pastikan tagihan masih menunggu pembayaran.</small></span>
+              <span><i>02</i><b>Buat kode QR</b><small>QR berlaku selama 1 jam dan dapat dibuat ulang.</small></span>
+              <span><i>03</i><b>Bayar sebelum jatuh tempo</b><small>Periksa total pembayaran sebelum menyelesaikan transaksi.</small></span>
+            </div>
+            <div class="qr-deadline-note"><span class="deadline-pulse"></span><div><strong>Perhatikan batas pembayaran</strong><p>Tagihan sewa lapak kedaluwarsa 3 hari setelah persetujuan UPT dan lapak akan dilepas kembali jika tidak dibayar. Retribusi layanan yang terlambat akan dikenai denda sesuai ketentuan.</p></div></div>
+          </div>
         </template>
       </aside>
     </div>
@@ -489,12 +527,23 @@ onUnmounted(() => { clearInterval(clockTimer); clearInterval(expiryTimer) })
 .qr-empty-state h2 { margin-top: 5px; font-size: 1.15rem; }
 .qr-empty-state > p { max-width: 34ch; margin-top: 6px; color: var(--ink2); font-size: .74rem; line-height: 1.55; }
 .qr-steps { display: grid; gap: 9px; margin-top: 19px; }
-.qr-steps > span { display: flex; align-items: center; gap: 9px; color: #627063; font-size: .7rem; }
+.qr-steps > span { display: grid; grid-template-columns: 21px 1fr; align-items: center; gap: 2px 9px; color: #627063; font-size: .7rem; }
 .qr-steps i { display: grid; width: 21px; height: 21px; place-items: center; border: 1px solid #e0e8de; border-radius: 7px; background: #f5f8f3; color: #708170; font-size: .57rem; font-style: normal; font-weight: 700; }
+.qr-steps b { color: var(--ink-strong); font-size: .7rem; font-weight: 650; }
+.qr-steps small { grid-column: 2; color: var(--ink2); font-size: .62rem; line-height: 1.35; }
 .qr-deadline-note { display: flex; align-items: center; gap: 7px; margin-top: 19px; padding-top: 12px; border-top: 1px solid var(--payment-line); color: #726d5d; font-size: .66rem; }
 .qr-deadline-note .deadline-pulse { margin: 0; }
+.qr-deadline-note > div { display: grid; gap: 2px; }
+.qr-deadline-note strong { color: #625a48; font-size: .68rem; }
+.qr-deadline-note p { color: #726d5d; font-size: .64rem; line-height: 1.45; }
 .expired-symbol { color: #9b6043; background: #fff6f1; border-color: #f0ddd3; font-size: 1.8rem; }
+.qr-panel-expired { border-color: #ead9cf; background: #fffdfb; }
+.qr-panel-expired::before { background: #c47b5d; }
+.qr-expired-badge { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 14px; padding: 5px 8px; border: 1px solid #efd8ce; border-radius: 999px; background: #fff4ef; color: #99563f; font-size: .59rem; font-weight: 750; letter-spacing: .06em; }
+.qr-expired-badge > span { display: grid; width: 15px; height: 15px; place-items: center; border-radius: 50%; background: #c47b5d; color: #fff; font-size: .62rem; }
+.expired-overline { color: #a15f48; }
 .regenerate-main { min-height: 38px; margin-top: 17px; font-size: .7rem; }
+.expired-demo-button { background: #9c5a43 !important; color: #fff !important; }
 .payment-footnote { display: flex; align-items: center; gap: 7px; color: #879287; font-size: .67rem; }
 .payment-footnote > span { display: grid; width: 15px; height: 15px; flex: none; place-items: center; border: 1px solid #cdd8ca; border-radius: 50%; color: #738373; font-size: .58rem; font-weight: 700; }
 .payment-confirmation { display: grid; justify-items: center; padding: 5px 2px 1px; text-align: center; }
