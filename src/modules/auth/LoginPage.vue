@@ -17,8 +17,8 @@ const demoAccounts = [
   { role: 'PEDAGANG', status: 'PENDING', name: 'Calon pedagang', detail: 'Lihat simulasi status verifikasi' }
 ]
 
-const signIn = (role, status, name) => {
-  login({ role, status, nama: name, nik: nik.value })
+const signIn = (role, status, name, accountPassword = password.value) => {
+  login({ role, status, nama: name, nik: nik.value, password: accountPassword || 'PasarKita!2026' })
   router.push(status === 'VERIFIED' ? '/' : '/status-verifikasi')
 }
 const submit = () => {

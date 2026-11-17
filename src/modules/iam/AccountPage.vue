@@ -6,10 +6,11 @@ import { toast } from '@/composables/useToast'
 
 const { user, login } = useAuth()
 const showPassword = ref(false)
+const showCurrentPassword = ref(false)
 const formError = ref('')
 const saved = ref(false)
 const original = computed(() => user.value || {})
-const form = reactive({ nama: original.value.nama || '', wa: original.value.wa || '', password: '' })
+const form = reactive({ nama: original.value.nama || '', wa: original.value.wa || '', currentPassword: '', password: '' })
 const roleLabel = computed(() => ({ PEDAGANG: 'Pedagang', UPT: 'Admin UPT Pasar', PETUGAS: 'Petugas lapangan' })[original.value.role] || 'Pengguna PasarKita')
 const initial = computed(() => (form.nama || original.value.nama || 'P').trim().charAt(0).toUpperCase())
 const normalizedWhatsApp = value => value.replace(/[\s()-]/g, '')
@@ -33,6 +34,14 @@ const save = () => {
     formError.value = 'Kata sandi harus minimal 8 karakter dan memuat karakter spesial.'
     return toast(formError.value, 'err')
   }
+  if (form.password && !form.currentPassword) {
+    formError.value = 'Masukkan kata sandi lama untuk mengonfirmasi perubahan.'
+    return toast(formError.value, 'err')
+  }
+  if (form.password && form.currentPassword !== original.value.password) {
+    formError.value = 'Kata sandi lama yang Anda masukkan tidak sesuai.'
+    return toast(formError.value, 'err')
+  }
 
   const previousName = original.value.nama
   if (normalizedName(previousName) !== normalizedName(name)) {
@@ -47,12 +56,14 @@ const save = () => {
       if (belongsToPreviousUser) stall.pemilik = name
     })
   }
-  login({ ...original.value, nama: name, wa: phone })
+  const passwordChanged = Boolean(form.password)
+  login({ ...original.value, nama: name, wa: phone, ...(passwordChanged ? { password: form.password } : {}) })
   form.nama = name
   form.wa = phone
+  form.currentPassword = ''
   form.password = ''
   saved.value = true
-  toast(form.password ? 'Profil diperbarui. Penggantian kata sandi memerlukan layanan autentikasi aktif.' : 'Perubahan profil berhasil disimpan.')
+  toast(passwordChanged ? 'Profil dan kata sandi berhasil diperbarui.' : 'Perubahan profil berhasil disimpan.')
 }
 </script>
 
@@ -91,7 +102,8 @@ const save = () => {
         <section id="security-info" class="settings-section security-section">
           <div class="section-intro"><span class="section-number">03</span><div><h2>Keamanan akun</h2><p>Perbarui kata sandi untuk menjaga akun tetap aman.</p></div></div>
           <div class="section-fields">
-            <label class="account-field"><span>Kata sandi baru</span><div class="input-with-icon password-field"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="8" width="12" height="9" rx="2"></rect><path d="M7 8V6a3 3 0 0 1 6 0v2"></path></svg><input v-model="form.password" :type="showPassword ? 'text' : 'password'" autocomplete="new-password" placeholder="Kosongkan jika tidak ingin mengganti"><button type="button" class="password-toggle" :aria-label="showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'" @click="showPassword = !showPassword">{{ showPassword ? 'Sembunyikan' : 'Tampilkan' }}</button></div><small>Minimal 8 karakter dan harus memuat karakter spesial.</small><small class="demo-password-note">Penggantian kata sandi memerlukan layanan autentikasi aktif.</small><span v-if="form.password && !passwordValid(form.password)" class="password-hint">Kata sandi belum memenuhi ketentuan.</span><span v-else-if="form.password" class="password-valid">✓ Ketentuan kata sandi terpenuhi.</span></label>
+            <label class="account-field"><span>Kata sandi lama <b v-if="form.password">*</b></span><div class="input-with-icon password-field"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="8" width="12" height="9" rx="2"></rect><path d="M7 8V6a3 3 0 0 1 6 0v2"></path></svg><input v-model="form.currentPassword" :type="showCurrentPassword ? 'text' : 'password'" autocomplete="current-password" placeholder="Masukkan kata sandi lama" :required="Boolean(form.password)"><button type="button" class="password-toggle" :aria-label="showCurrentPassword ? 'Sembunyikan kata sandi lama' : 'Tampilkan kata sandi lama'" @click="showCurrentPassword = !showCurrentPassword">{{ showCurrentPassword ? 'Sembunyikan' : 'Tampilkan' }}</button></div><small>Wajib diisi hanya ketika Anda mengganti kata sandi.</small></label>
+            <label class="account-field"><span>Kata sandi baru</span><div class="input-with-icon password-field"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="8" width="12" height="9" rx="2"></rect><path d="M7 8V6a3 3 0 0 1 6 0v2"></path></svg><input v-model="form.password" :type="showPassword ? 'text' : 'password'" autocomplete="new-password" placeholder="Kosongkan jika tidak ingin mengganti"><button type="button" class="password-toggle" :aria-label="showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'" @click="showPassword = !showPassword">{{ showPassword ? 'Sembunyikan' : 'Tampilkan' }}</button></div><small>Minimal 8 karakter dan harus memuat karakter spesial.</small><span v-if="form.password && !passwordValid(form.password)" class="password-hint">Kata sandi belum memenuhi ketentuan.</span><span v-else-if="form.password" class="password-valid">✓ Ketentuan kata sandi terpenuhi.</span></label>
           </div>
         </section>
 

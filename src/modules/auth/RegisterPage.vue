@@ -56,6 +56,7 @@ const submit = () => {
     alamat: form.alamat.trim(),
     wa: form.wa,
     role: form.role,
+    password: form.pw,
     status: 'PENDING',
     alasan: '',
     oleh: '',
