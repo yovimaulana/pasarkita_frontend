@@ -1,5 +1,5 @@
 <script setup>
-import { reactive, ref, computed } from 'vue'
+import { reactive, ref, computed, watch, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { db } from '@/services/store'
 import { stalls } from '@/services/mock'
@@ -12,8 +12,7 @@ const { user } = useAuth()
 const router = useRouter()
 const form = reactive({ description: '', category: '', customCategory: '', urgency: 'Sedang', location: '', locationDetail: '' })
 const errors = reactive({})
-const photo = ref(null)
-const photoPreview = ref('')
+const photos = ref([])
 const photoInput = ref(null)
 const selectedMapStall = ref(null)
 const isDragging = ref(false)
@@ -21,7 +20,10 @@ const submitting = ref(false)
 const confirmOpen = ref(false)
 const successTicket = ref(null)
 const copiedTicket = ref(false)
-const maxPhotoSize = 8 * 1024 * 1024
+const maxPhotoSize = 5 * 1024 * 1024
+const maxPhotos = 5
+const draftStatus = ref('')
+const draftStorageWarningShown = ref(false)
 const categories = ['Saluran Air', 'Kelistrikan', 'Atap & Bangunan', 'Sanitasi', 'Lainnya']
 const locations = ['Blok A', 'Blok B', 'Blok C', 'Area parkir', 'Toilet umum', 'Pintu utama', 'Lainnya']
 const urgencyOptions = [
@@ -32,6 +34,8 @@ const urgencyOptions = [
 const reportCategory = computed(() => form.category === 'Lainnya' ? form.customCategory.trim() : form.category)
 const locationLabel = computed(() => [form.location, form.locationDetail.trim()].filter(Boolean).join(' · '))
 const characterCount = computed(() => form.description.length)
+const photoPreviews = computed(() => photos.value.map(item => item.preview))
+const draftKey = computed(() => `pasarkita-report-draft:${user.value?.id || user.value?.nik || 'guest'}`)
 const mapStalls = computed(() => stalls.map(stall => ({ ...stall, status: selectedMapStall.value?.id === stall.id ? 'AVAILABLE' : stall.status })))
 
 const setError = (key, message = '') => { errors[key] = message }
@@ -48,6 +52,7 @@ const chooseMapStall = stall => {
   setError('location')
 }
 
+const openPhotoPicker = () => photoInput.value?.click()
 const readPhoto = file => {
   if (!file) return
   if (!file.type.startsWith('image/')) {
@@ -55,29 +60,104 @@ const readPhoto = file => {
     return
   }
   if (file.size > maxPhotoSize) {
-    setError('photo', 'Ukuran foto maksimal 8 MB. Pilih foto yang lebih kecil.')
+    setError('photo', 'Ukuran setiap foto maksimal 5 MB. Pilih foto yang lebih kecil.')
     return
   }
   const reader = new FileReader()
   reader.onload = () => {
-    photo.value = file
-    photoPreview.value = String(reader.result || '')
+    photos.value.push({
+      file,
+      preview: String(reader.result || ''),
+      name: file.name,
+      size: file.size,
+      type: file.type
+    })
     setError('photo')
   }
   reader.onerror = () => setError('photo', 'Foto tidak dapat dibaca. Coba pilih file lain.')
   reader.readAsDataURL(file)
 }
-const handleFileChange = event => readPhoto(event.target.files?.[0])
+const addPhotos = files => {
+  const availableSlots = maxPhotos - photos.value.length
+  const selectedFiles = Array.from(files || [])
+  if (selectedFiles.length > availableSlots) {
+    setError('photo', `Maksimal ${maxPhotos} foto dapat dilampirkan pada satu laporan.`)
+  }
+  selectedFiles.slice(0, availableSlots).forEach(readPhoto)
+}
+const handleFileChange = event => {
+  addPhotos(event.target.files)
+  event.target.value = ''
+}
 const handleDrop = event => {
   isDragging.value = false
-  readPhoto(event.dataTransfer?.files?.[0])
+  addPhotos(event.dataTransfer?.files)
 }
-const removePhoto = () => {
-  photo.value = null
-  photoPreview.value = ''
+const removePhoto = index => {
+  photos.value.splice(index, 1)
   if (photoInput.value) photoInput.value.value = ''
   setError('photo')
 }
+
+const hasDraftContent = () => Object.values(form).some(value => String(value).trim()) || photos.value.length > 0
+const saveDraft = () => {
+  if (!hasDraftContent()) {
+    localStorage.removeItem(draftKey.value)
+    draftStatus.value = ''
+    return
+  }
+  const draft = {
+    form: { ...form },
+    photos: photos.value.map(({ preview, name, size, type }) => ({ preview, name, size, type })),
+    savedAt: new Date().toISOString()
+  }
+  try {
+    localStorage.setItem(draftKey.value, JSON.stringify(draft))
+    draftStatus.value = 'Draft tersimpan otomatis'
+  } catch {
+    try {
+      localStorage.setItem(draftKey.value, JSON.stringify({ ...draft, photos: [] }))
+      draftStatus.value = 'Draft tersimpan, tetapi foto tidak tersimpan karena penyimpanan penuh'
+      if (!draftStorageWarningShown.value) {
+        draftStorageWarningShown.value = true
+        toast('Isian draft tersimpan, tetapi foto tidak dapat disimpan karena penyimpanan perangkat penuh.', 'err')
+      }
+    } catch {
+      draftStatus.value = 'Draft tidak dapat disimpan di perangkat'
+      if (!draftStorageWarningShown.value) {
+        draftStorageWarningShown.value = true
+        toast('Draft belum dapat disimpan karena penyimpanan perangkat penuh.', 'err')
+      }
+    }
+  }
+}
+const clearDraft = () => {
+  localStorage.removeItem(draftKey.value)
+  draftStatus.value = ''
+}
+const restoreDraft = () => {
+  let savedDraft
+  try {
+    savedDraft = JSON.parse(localStorage.getItem(draftKey.value) || 'null')
+  } catch {
+    localStorage.removeItem(draftKey.value)
+    toast('Draft laporan tidak dapat dibaca dan telah dihapus.', 'err')
+    return
+  }
+  if (!savedDraft?.form) return
+  Object.assign(form, savedDraft.form)
+  photos.value = Array.isArray(savedDraft.photos)
+    ? savedDraft.photos.slice(0, maxPhotos).filter(item => item?.preview).map(item => ({ ...item, file: null }))
+    : []
+  draftStatus.value = 'Draft dipulihkan dari perangkat'
+}
+
+watch(
+  () => ({ ...form, photos: photos.value.map(({ preview, name, size, type }) => ({ preview, name, size, type })) }),
+  saveDraft,
+  { deep: true }
+)
+onMounted(restoreDraft)
 
 const validate = () => {
   Object.keys(errors).forEach(key => { errors[key] = '' })
@@ -87,7 +167,7 @@ const validate = () => {
   if (form.category === 'Lainnya' && !form.customCategory.trim()) errors.customCategory = 'Tuliskan kategori kerusakan.'
   if (!form.location) errors.location = 'Pilih lokasi kerusakan dari opsi atau denah pasar.'
   if (form.location === 'Lainnya' && !form.locationDetail.trim()) errors.locationDetail = 'Tuliskan lokasi kerusakan.'
-  if (!photo.value) errors.photo = 'Tambahkan foto bukti agar laporan dapat diverifikasi.'
+  if (!photos.value.length) errors.photo = 'Tambahkan foto bukti agar laporan dapat diverifikasi.'
   return !Object.values(errors).some(Boolean)
 }
 
@@ -120,8 +200,10 @@ const confirmSubmit = () => {
     status: 'BARU',
     lok: locationLabel.value,
     desk: form.description.trim(),
-    foto: photoPreview.value,
-    namaFoto: photo.value.name,
+    foto: photoPreviews.value[0] || '',
+    fotos: photoPreviews.value,
+    namaFoto: photos.value[0]?.name || '',
+    namaFotos: photos.value.map(item => item.name),
     dibuatPada: new Date().toISOString(),
     pelapor: user.value?.nama || 'Pedagang',
     progres: [],
@@ -131,6 +213,7 @@ const confirmSubmit = () => {
   confirmOpen.value = false
   copiedTicket.value = false
   successTicket.value = nomorTiket
+  clearDraft()
 }
 const copyTicketNumber = async () => {
   if (!successTicket.value) return
@@ -199,15 +282,20 @@ const closeSuccess = () => {
 
         <section class="form-section evidence-section">
           <div class="section-heading"><span class="section-number">04</span><div><h2>Tambahkan bukti foto</h2><p>Foto membantu petugas memverifikasi kondisi lebih cepat.</p></div></div>
-          <div v-if="!photoPreview" :class="['upload-zone', { dragging: isDragging, invalid: !!errors.photo }]" role="button" tabindex="0" aria-label="Pilih atau jatuhkan foto bukti" @click="photoInput?.click()" @keydown.enter.prevent="photoInput?.click()" @keydown.space.prevent="photoInput?.click()" @dragover.prevent="isDragging = true" @dragleave.prevent="isDragging = false" @drop.prevent="handleDrop">
-            <input ref="photoInput" class="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp,image/heic" aria-label="Upload foto bukti kerusakan" @change="handleFileChange">
+          <div v-if="photos.length < maxPhotos" :class="['upload-zone', { dragging: isDragging, invalid: !!errors.photo }]" role="button" tabindex="0" aria-label="Pilih atau jatuhkan foto bukti" @click="openPhotoPicker" @keydown.enter.prevent="openPhotoPicker" @keydown.space.prevent="openPhotoPicker" @dragover.prevent="isDragging = true" @dragleave.prevent="isDragging = false" @drop.prevent="handleDrop">
+            <input ref="photoInput" class="visually-hidden" type="file" multiple accept="image/jpeg,image/png,image/webp,image/heic" aria-label="Upload foto bukti kerusakan" @change="handleFileChange">
             <span class="upload-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 16V4m-4 4 4-4 4 4M5 14v5h14v-5"></path></svg></span>
-            <span class="upload-copy"><strong>Tambahkan foto bukti <b>*</b></strong><small>Seret foto ke sini atau <em>pilih dari perangkat</em></small><small>JPG, PNG, WEBP · Maksimal 8 MB</small></span>
+            <span class="upload-copy"><strong>{{ photos.length ? 'Tambahkan foto lain' : 'Tambahkan foto bukti' }} <b>*</b></strong><small>Seret foto ke sini atau <em>pilih dari perangkat</em></small><small>JPG, PNG, WEBP · Maksimal 5 MB per file · {{ photos.length }}/{{ maxPhotos }} foto</small></span>
             <span class="upload-browse">Pilih foto</span>
           </div>
-          <div v-else class="photo-preview-card"><img :src="photoPreview" alt="Pratinjau foto bukti kerusakan"><div class="photo-preview-info"><span class="photo-check" aria-hidden="true">✓</span><div><strong>{{ photo?.name }}</strong><small>{{ (photo.size / 1024 / 1024).toFixed(2) }} MB · Foto bukti siap dikirim</small></div><button type="button" aria-label="Hapus foto bukti" @click="removePhoto">×</button></div><button class="change-photo" type="button" @click="photoInput?.click()">Ganti foto</button></div>
+          <div v-if="photos.length" class="photo-preview-grid">
+            <div v-for="(item, index) in photos" :key="`${item.name}-${index}`" class="photo-preview-card">
+              <img :src="item.preview" :alt="`Pratinjau foto bukti ${index + 1}`">
+              <div class="photo-preview-info"><span class="photo-check" aria-hidden="true">✓</span><div><strong>{{ item.name }}</strong><small>{{ (item.size / 1024 / 1024).toFixed(2) }} MB · Foto siap dikirim</small></div><button type="button" :aria-label="`Hapus foto bukti ${index + 1}`" @click="removePhoto(index)">×</button></div>
+            </div>
+          </div>
           <span v-if="errors.photo" class="report-error" role="alert">{{ errors.photo }}</span>
-          <input v-if="photoPreview" ref="photoInput" class="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp,image/heic" aria-label="Ganti foto bukti" @change="handleFileChange">
+          <p class="draft-status" aria-live="polite"><span aria-hidden="true">↻</span>{{ draftStatus || 'Isian tersimpan otomatis di perangkat ini' }}<button v-if="hasDraftContent()" type="button" @click="clearDraft">Hapus draft</button></p>
         </section>
 
         <footer class="submit-footer"><p><span aria-hidden="true">i</span>Laporan akan diteruskan ke UPT Pasar untuk diverifikasi.</p><button class="btn alt submit-report" type="submit" :disabled="submitting">{{ submitting ? 'Mengirim laporan…' : 'Kirim laporan' }}<span aria-hidden="true">→</span></button></footer>
@@ -228,7 +316,7 @@ const closeSuccess = () => {
         <div><dt>Lokasi</dt><dd>{{ locationLabel }}</dd></div>
         <div><dt>Urgensi</dt><dd>{{ form.urgency }}</dd></div>
         <div class="full-detail"><dt>Deskripsi</dt><dd>{{ form.description.trim() }}</dd></div>
-        <div><dt>Lampiran</dt><dd>{{ photo?.name || 'Tidak ada' }}</dd></div>
+        <div><dt>Lampiran</dt><dd>{{ photos.length ? `${photos.length} foto: ${photos.map(item => item.name).join(', ')}` : 'Tidak ada' }}</dd></div>
       </dl>
       <footer class="confirmation-actions"><button type="button" class="confirm-secondary" @click="confirmOpen = false">Kembali edit</button><button type="button" class="btn alt" :disabled="submitting" @click="confirmSubmit">{{ submitting ? 'Mengirim…' : 'Ya, kirim laporan' }} <span aria-hidden="true">→</span></button></footer>
     </article>
@@ -328,15 +416,19 @@ const closeSuccess = () => {
 .upload-copy small { overflow: hidden; color: var(--ink2); font-size: .61rem; text-overflow: ellipsis; white-space: nowrap; }
 .upload-copy em { color: var(--daun-dark); font-style: normal; font-weight: 650; }
 .upload-browse { flex: none; padding: 6px 8px; border: 1px solid var(--report-line); border-radius: 7px; background: #fff; color: #607260; font-size: .61rem; font-weight: 600; }
-.photo-preview-card { position: relative; display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 10px; padding: 8px; border: 1px solid #dfe8dc; border-radius: 11px; background: #fbfdfb; }
+.photo-preview-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(155px, 1fr)); gap: 8px; margin-top: 9px; }
+.photo-preview-card { position: relative; display: grid; grid-template-columns: 1fr; gap: 7px; min-width: 0; padding: 7px; border: 1px solid #dfe8dc; border-radius: 11px; background: #fbfdfb; }
 .photo-preview-card > img { width: 90px; height: 75px; grid-row: span 2; border-radius: 7px; background: #eef2eb; object-fit: cover; }
+.photo-preview-card > img { width: 100%; height: 92px; grid-row: auto; }
 .photo-preview-info { display: flex; min-width: 0; align-items: center; gap: 7px; }
 .photo-check { display: grid; width: 19px; height: 19px; flex: none; place-items: center; border-radius: 50%; background: #e6f1e5; color: #356a43; font-size: .66rem; font-weight: 700; }
 .photo-preview-info > div { display: grid; min-width: 0; flex: 1; gap: 3px; }
 .photo-preview-info strong { overflow: hidden; color: var(--ink-strong); font-size: .64rem; text-overflow: ellipsis; white-space: nowrap; }
 .photo-preview-info small { color: var(--ink2); font-size: .59rem; }
 .photo-preview-info > button { width: 23px; height: 23px; flex: none; border: 1px solid #e7eae4; border-radius: 7px; background: #fff; color: #768276; font-size: .95rem; line-height: 1; }
-.change-photo { justify-self: start; padding: 3px 4px; border: 0; background: transparent; color: var(--daun-dark); font-size: .61rem; font-weight: 650; }
+.draft-status { display: flex; align-items: center; gap: 5px; margin-top: 9px; color: var(--ink2); font-size: .62rem; }
+.draft-status > span { color: var(--daun-dark); font-size: .78rem; }
+.draft-status button { margin-left: auto; border: 0; background: transparent; color: var(--daun-dark); font-size: .62rem; font-weight: 650; }
 .submit-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 15px 21px; background: #fbfcfa; }
 .submit-footer > p { display: flex; align-items: center; gap: 6px; color: var(--ink2); font-size: .63rem; }
 .submit-footer > p > span { display: grid; width: 15px; height: 15px; flex: none; place-items: center; border: 1px solid #d3ddd0; border-radius: 50%; color: #738373; font-size: .56rem; font-weight: 700; }
