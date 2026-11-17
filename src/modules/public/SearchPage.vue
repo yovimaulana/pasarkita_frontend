@@ -3,14 +3,23 @@ import { ref, computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import StallMap from '@/components/StallMap.vue'
 import Modal from '@/components/Modal.vue'
-import { api, KOMODITAS, TIPE, rupiah } from '@/services/mock'
+import { api, KOMODITAS, TIPE } from '@/services/mock'
+import { db } from '@/services/store'
 const route = useRoute()
 const stalls = ref([]), q = ref(typeof route.query.q === 'string' ? route.query.q : ''), kom = ref(''), mode = ref('tabel'), selectedStall = ref(null)
-onMounted(async () => stalls.value = await api.stalls())
+onMounted(async () => {
+  const masterStalls = await api.stalls()
+  stalls.value = masterStalls.map(stall => {
+    const profile = db.milik.find(item => item.kode === stall.kode)
+    return profile ? { ...stall, ...profile, status: 'BOOKED' } : stall
+  })
+})
 const match = s => s.status === 'BOOKED' && (!q.value || (s.nama + s.barang.join(' ')).toLowerCase().includes(q.value.toLowerCase())) && (!kom.value || s.barang.some(b => KOMODITAS[kom.value].includes(b)))
 const hasil = computed(() => stalls.value.filter(match))
 const statusLabel = status => ({ AVAILABLE: 'Tersedia', BOOKED: 'Sedang disewa', NOT_AVAILABLE: 'Tidak dibuka' })[status] || status
 const statusClass = status => ({ AVAILABLE: 'available', BOOKED: 'booked', NOT_AVAILABLE: 'closed' })[status] || 'closed'
+const openingDays = stall => stall.hariBuka?.length ? stall.hariBuka.join(', ') : 'Hari buka belum diatur'
+const openingHours = stall => stall.jamBuka && stall.jamTutup ? `${stall.jamBuka} – ${stall.jamTutup}` : 'Jam buka belum diatur'
 </script>
 <template>
   <h1 style="font-size:2.4rem;margin-bottom:16px">Cari lapak</h1>
@@ -41,10 +50,14 @@ const statusClass = status => ({ AVAILABLE: 'available', BOOKED: 'booked', NOT_A
         <p v-else class="detail-muted">Belum ada informasi barang dagangan.</p>
       </section>
 
-      <div class="detail-rent">
-        <div><span class="fact-label">Informasi sewa</span><strong>{{ rupiah(selectedStall.harga) }}</strong></div>
-        <span class="rent-period">per 6 bulan</span>
-      </div>
+      <section class="detail-hours">
+        <div class="section-heading"><h4>Jam operasional</h4></div>
+        <div class="hours-card"><strong>{{ openingHours(selectedStall) }}</strong><span>{{ openingDays(selectedStall) }}</span></div>
+      </section>
+      <section v-if="selectedStall.fotoLapak?.length" class="detail-photos">
+        <div class="section-heading"><h4>Foto lapak</h4><span>{{ selectedStall.fotoLapak.length }} foto</span></div>
+        <div class="photo-grid"><img v-for="(photo, index) in selectedStall.fotoLapak" :key="`${selectedStall.kode}-${index}`" :src="photo" :alt="`Foto lapak ${selectedStall.kode} ${index + 1}`"></div>
+      </section>
       <button class="btn detail-close" type="button" @click="selectedStall = null">Tutup detail</button>
     </article>
   </Modal>
@@ -56,15 +69,17 @@ const statusClass = status => ({ AVAILABLE: 'available', BOOKED: 'booked', NOT_A
     <div class="table-scroll" tabindex="0" aria-label="Tabel hasil pencarian, geser ke samping untuk melihat semua kolom">
       <table class="search-table">
         <caption class="sr-only">Daftar lapak yang cocok dengan pencarian</caption>
-        <thead><tr><th scope="col">Lapak &amp; pedagang</th><th scope="col">Lokasi</th><th scope="col">Jenis lapak</th><th scope="col">Komoditas</th></tr></thead>
+        <thead><tr><th scope="col">Lapak &amp; pedagang</th><th scope="col">Lokasi</th><th scope="col">Jenis lapak</th><th scope="col">Jam operasional</th><th scope="col">Komoditas</th><th scope="col">Detail</th></tr></thead>
         <tbody>
           <tr v-for="s in hasil" :key="s.id">
             <td><div class="stall-identity"><span class="stall-code">{{ s.kode }}</span><div><strong>{{ s.nama }}</strong><span>{{ s.pemilik || 'Pedagang pasar' }}</span></div></div></td>
             <td class="location-cell">{{ s.lokasi }}</td>
             <td>{{ TIPE[s.tipe] }}</td>
+            <td class="hours-cell"><strong>{{ openingHours(s) }}</strong><span>{{ openingDays(s) }}</span></td>
             <td><div class="commodity-list"><span v-for="b in s.barang.slice(0, 2)" :key="b" class="commodity-tag">{{ b }}</span><span v-if="s.barang.length > 2" class="commodity-more">+{{ s.barang.length - 2 }}</span></div></td>
+            <td><button class="table-detail-button" type="button" @click="selectedStall = s">Lihat detail <span aria-hidden="true">→</span></button></td>
           </tr>
-          <tr v-if="!hasil.length"><td colspan="4"><div class="empty-results"><strong>Belum ada lapak yang cocok</strong><span>Coba kata kunci lain atau pilih kategori komoditas yang berbeda.</span></div></td></tr>
+          <tr v-if="!hasil.length"><td colspan="6"><div class="empty-results"><strong>Belum ada lapak yang cocok</strong><span>Coba kata kunci lain atau pilih kategori komoditas yang berbeda.</span></div></td></tr>
         </tbody>
       </table>
     </div>
@@ -82,11 +97,13 @@ const statusClass = status => ({ AVAILABLE: 'available', BOOKED: 'booked', NOT_A
 .results-count strong { margin-right: 3px; color: var(--ink-strong); font-variant-numeric: tabular-nums; }
 .table-scroll { overflow-x: auto; overscroll-behavior-x: contain; scrollbar-color: var(--line-strong) transparent; }
 .table-scroll:focus-visible { outline-offset: -3px; }
-.search-table { width: 100%; min-width: 720px; table-layout: fixed; border-collapse: collapse; text-align: left; }
-.search-table th:nth-child(1) { width: 31%; }
-.search-table th:nth-child(2) { width: 22%; }
-.search-table th:nth-child(3) { width: 17%; }
-.search-table th:nth-child(4) { width: 30%; }
+.search-table { width: 100%; min-width: 980px; table-layout: fixed; border-collapse: collapse; text-align: left; }
+.search-table th:nth-child(1) { width: 25%; }
+.search-table th:nth-child(2) { width: 16%; }
+.search-table th:nth-child(3) { width: 13%; }
+.search-table th:nth-child(4) { width: 20%; }
+.search-table th:nth-child(5) { width: 18%; }
+.search-table th:nth-child(6) { width: 8%; }
 .search-table th { padding: 11px 18px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: #fafbf8; color: #78847a; font-size: .72rem; font-weight: 650; letter-spacing: .045em; }
 .search-table td { padding: 14px 18px; border-bottom: 1px solid #edf0eb; color: var(--ink); font-size: .86rem; vertical-align: middle; }
 .search-table tbody tr:last-child td { border-bottom: 0; }
@@ -98,6 +115,12 @@ const statusClass = status => ({ AVAILABLE: 'available', BOOKED: 'booked', NOT_A
 .stall-identity strong { color: var(--ink-strong); font-size: .88rem; font-weight: 650; }
 .stall-identity div span { color: var(--ink2); font-size: .74rem; }
 .location-cell { color: var(--ink2) !important; }
+.hours-cell { display: grid; gap: 3px; }
+.hours-cell strong { color: var(--ink-strong); font-size: .76rem; font-weight: 650; }
+.hours-cell span { color: var(--ink2); font-size: .67rem; line-height: 1.35; }
+.table-detail-button { border: 1px solid #d6e3d3; border-radius: 7px; padding: 7px 9px; background: #f7fbf6; color: var(--daun-dark); font-size: .72rem; font-weight: 650; white-space: nowrap; }
+.table-detail-button span { margin-left: 3px; }
+.table-detail-button:hover { border-color: #b6cdb2; background: #edf6eb; }
 .commodity-list { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 .commodity-tag { padding: 4px 8px; border-radius: 999px; background: #f0f3ee; color: #566357; font-size: .73rem; }
 .commodity-more { color: var(--ink2); font-size: .74rem; font-weight: 650; }
@@ -128,10 +151,12 @@ const statusClass = status => ({ AVAILABLE: 'available', BOOKED: 'booked', NOT_A
 .detail-tags { display: flex; flex-wrap: wrap; gap: 7px; }
 .detail-tags span { padding: 6px 10px; border: 1px solid #e2e9df; border-radius: 999px; background: #f5f8f3; color: #455849; font-size: .78rem; }
 .detail-muted { color: var(--ink2); font-size: .82rem; }
-.detail-rent { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding: 14px 15px; border: 1px solid #dce8da; border-radius: 12px; background: var(--daun-soft); }
-.detail-rent > div { display: grid; gap: 3px; }
-.detail-rent strong { color: var(--daun-dark); font: 700 1.3rem var(--f-d); font-variant-numeric: tabular-nums; }
-.rent-period { padding-bottom: 3px; color: var(--ink2); font-size: .76rem; }
+.detail-hours, .detail-photos { display: grid; gap: 10px; }
+.hours-card { display: grid; gap: 4px; padding: 13px 15px; border: 1px solid #dce8da; border-radius: 12px; background: var(--daun-soft); }
+.hours-card strong { color: var(--daun-dark); font-size: 1rem; }
+.hours-card span { color: var(--ink2); font-size: .78rem; }
+.photo-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+.photo-grid img { width: 100%; aspect-ratio: 1; border-radius: 9px; object-fit: cover; }
 .detail-close { width: 100%; }
 @media (max-width: 620px) {
   .search-results { margin-inline: -2px; border-radius: 13px; }
@@ -139,7 +164,7 @@ const statusClass = status => ({ AVAILABLE: 'available', BOOKED: 'booked', NOT_A
   .results-heading h2 { font-size: 1.05rem; }
   .results-heading .hint { max-width: 31ch; font-size: .78rem; }
   .results-count { padding: 5px 8px; font-size: .74rem; }
-  .search-table { min-width: 680px; }
+  .search-table { min-width: 980px; }
   .search-table th, .search-table td { padding-inline: 13px; }
   .table-scroll-note { display: block; }
   .stall-detail { gap: 17px; }
@@ -148,6 +173,6 @@ const statusClass = status => ({ AVAILABLE: 'available', BOOKED: 'booked', NOT_A
   .detail-avatar { width: 42px; height: 42px; border-radius: 12px; }
   .detail-identity h3 { font-size: 1rem; }
   .detail-status { padding: 5px 7px; font-size: .66rem; }
-  .detail-rent strong { font-size: 1.15rem; }
+  .photo-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 </style>
