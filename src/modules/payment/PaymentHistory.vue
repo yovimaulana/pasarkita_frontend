@@ -102,6 +102,63 @@ const timestampLabel = payment => payment.status === 'MENUNGGU' ? `Jatuh tempo $
 const isStaffRecorded = payment => Boolean(payment.dicatatOleh || payment.sumberPencatatan === 'PETUGAS')
 const recordedAtLabel = payment => dateLabel(payment.dicatatPada || payment.dibayarPada || payment.tanggal)
 const statusLabel = status => ({ MENUNGGU: 'Menunggu pembayaran', SELESAI: 'Berhasil', EXPIRED: 'Kedaluwarsa' })[status] || status
+const reportDate = () => new Date(now.value).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })
+const csvCell = value => `"${String(value ?? '').replaceAll('"', '""')}"`
+const reportRows = computed(() => filteredRows.value.map(payment => [
+  payment.invoiceId || payment.id,
+  payment.pemohon || '—',
+  payment.nama || '—',
+  payment.kode || 'Retribusi pasar',
+  typeLabel(payment),
+  periodLabel(payment),
+  statusLabel(payment.status),
+  dateLabel(transactionDate(payment)),
+  payment.metodePembayaran || '—',
+  payment.nominal || 0,
+  fineFor(payment),
+  totalFor(payment),
+  isStaffRecorded(payment) ? payment.dicatatOleh : '—'
+]))
+const exportExcel = () => {
+  const headers = ['Invoice', 'Pedagang', 'Nama usaha', 'Kode lapak', 'Jenis pembayaran', 'Periode', 'Status', 'Tanggal', 'Metode', 'Retribusi', 'Denda', 'Total', 'Dicatat oleh']
+  const metadata = [
+    ['LAPORAN RIWAYAT PEMBAYARAN PASAR KITA'],
+    ['Dibuat pada', reportDate()],
+    ['Jumlah transaksi', filteredRows.value.length],
+    ['Filter status', statusFilter.value === 'SEMUA' ? 'Semua status' : statusLabel(statusFilter.value)],
+    ['Filter jenis', typeFilter.value === 'SEMUA' ? 'Semua jenis' : typeFilter.value === 'LAYANAN' ? 'Retribusi layanan' : 'Sewa lapak'],
+    []
+  ]
+  const content = [...metadata, headers, ...reportRows.value]
+    .map(row => row.map(csvCell).join(','))
+    .join('\r\n')
+  const blob = new Blob([`\ufeff${content}`], { type: 'text/csv;charset=utf-8;' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `laporan-pembayaran-${new Date(now.value).toISOString().slice(0, 10)}.csv`
+  link.click()
+  URL.revokeObjectURL(url)
+}
+const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' })[character])
+const exportPdf = () => {
+  const rowsHtml = reportRows.value.map(row => `<tr>${row.map((cell, index) => `<td class="${index >= 9 && index <= 11 ? 'number' : ''}">${escapeHtml(index >= 9 && index <= 11 ? rupiah(cell) : cell)}</td>`).join('')}</tr>`).join('')
+  const reportHtml = `<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Laporan Riwayat Pembayaran</title><style>
+    @page{size:landscape;margin:14mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;color:#26372c;font-size:10px;margin:0}h1{font-size:20px;margin:0 0 5px}p{color:#718073;margin:0 0 18px}.summary{display:flex;gap:28px;margin-bottom:16px}.summary b{display:block;color:#304834;font-size:14px;margin-top:3px}table{width:100%;border-collapse:collapse}th{background:#edf4eb;color:#466048;text-align:left;font-size:9px}th,td{border:1px solid #dfe8de;padding:7px 6px;vertical-align:top}td{color:#526453;font-size:8px}.number{text-align:right;font-variant-numeric:tabular-nums}.footer{margin-top:14px;color:#89958b;font-size:8px}@media print{.no-print{display:none}}</style></head><body>
+    <h1>Laporan Riwayat Pembayaran</h1><p>PasarKita · dibuat pada ${escapeHtml(reportDate())}</p>
+    <div class="summary"><span>Total transaksi<b>${filteredRows.value.length}</b></span><span>Pembayaran berhasil<b>${escapeHtml(rupiah(filteredRows.value.filter(item => item.status === 'SELESAI').reduce((sum, item) => sum + totalFor(item), 0)))}</b></span><span>Menunggu pembayaran<b>${filteredRows.value.filter(item => item.status === 'MENUNGGU').length}</b></span></div>
+    <table><thead><tr>${['Invoice', 'Pedagang', 'Nama usaha', 'Kode lapak', 'Jenis', 'Periode', 'Status', 'Tanggal', 'Metode', 'Retribusi', 'Denda', 'Total', 'Dicatat oleh'].map(header => `<th>${header}</th>`).join('')}</tr></thead><tbody>${rowsHtml || '<tr><td colspan="13">Tidak ada transaksi sesuai filter.</td></tr>'}</tbody></table>
+    <div class="footer">Laporan ini dibuat dari data yang sedang tampil sesuai filter aktif. Gunakan dialog print browser lalu pilih “Save as PDF”.</div>
+    <script>window.addEventListener('load', () => window.setTimeout(() => window.print(), 250))<\/script>
+  </body></html>`
+  const url = URL.createObjectURL(new Blob([reportHtml], { type: 'text/html;charset=utf-8' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.target = '_blank'
+  link.rel = 'noopener noreferrer'
+  link.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+}
 const clearFilters = () => { search.value = ''; statusFilter.value = 'SEMUA'; typeFilter.value = 'SEMUA'; monthFilter.value = 'SEMUA' }
 watch([search, statusFilter, typeFilter, monthFilter], () => { page.value = 1 })
 watch(pageCount, count => { if (page.value > count) page.value = count })
@@ -142,7 +199,7 @@ onUnmounted(() => clearInterval(clockTimer))
     </section>
 
     <section class="history-workspace" aria-label="Daftar pembayaran">
-      <header class="workspace-header"><div><h2>Semua pembayaran</h2><p>Termasuk tagihan aktif dan transaksi yang sudah diproses.</p></div><div class="view-toggle" role="group" aria-label="Tampilan daftar"><button type="button" :class="{ active: view === 'table' }" @click="view = 'table'">Tabel</button><button type="button" :class="{ active: view === 'cards' }" @click="view = 'cards'">Kartu</button></div></header>
+      <header class="workspace-header"><div><h2>Semua pembayaran</h2><p>Termasuk tagihan aktif dan transaksi yang sudah diproses.</p></div><div class="workspace-actions"><button type="button" class="export-button export-excel" :disabled="!filteredRows.length" @click="exportExcel"><span aria-hidden="true">↓</span> Excel</button><button type="button" class="export-button export-pdf" @click="exportPdf"><span aria-hidden="true">▣</span> PDF</button><div class="view-toggle" role="group" aria-label="Tampilan daftar"><button type="button" :class="{ active: view === 'table' }" @click="view = 'table'">Tabel</button><button type="button" :class="{ active: view === 'cards' }" @click="view = 'cards'">Kartu</button></div></div></header>
       <div class="history-filters">
         <label class="history-search"><span aria-hidden="true">⌕</span><input v-model="search" type="search" placeholder="Cari pedagang, lapak, atau nomor invoice" aria-label="Cari pembayaran"></label>
         <label><span>Status</span><select v-model="statusFilter"><option value="SEMUA">Semua status</option><option value="MENUNGGU">Menunggu pembayaran</option><option value="SELESAI">Berhasil</option><option value="EXPIRED">Kedaluwarsa</option></select></label>
@@ -238,6 +295,13 @@ onUnmounted(() => clearInterval(clockTimer))
 .workspace-header { display:flex; align-items:center; justify-content:space-between; gap:14px; padding:15px 17px 12px; }
 .workspace-header h2 { font-size:16px; letter-spacing:-.03em; }
 .workspace-header p { margin-top:3px; color:#879287; font-size:9px; }
+.workspace-actions { display:flex; align-items:center; gap:6px; }
+.export-button { display:inline-flex; align-items:center; gap:5px; min-height:28px; border:1px solid #dce7dc; border-radius:6px; padding:0 8px; color:#4d7653; background:#f7fbf6; font-size:8px; font-weight:750; }
+.export-button span { font-size:12px; line-height:1; }
+.export-button:hover { border-color:#afc9af; background:#edf6eb; }
+.export-button:disabled { cursor:not-allowed; opacity:.45; }
+.export-pdf { color:#8a5a4d; border-color:#eadbd5; background:#fffaf8; }
+.export-pdf:hover { border-color:#d8b8ac; background:#fff3ef; }
 .view-toggle { display:flex; gap:2px; border:1px solid #e1e7df; border-radius:7px; padding:2px; background:#f3f5f2; }
 .view-toggle button { min-height:28px; border:0; border-radius:5px; padding:0 10px; color:#778478; background:transparent; font-size:9px; font-weight:650; }
 .view-toggle button.active { color:#355e3c; background:#fff; box-shadow:0 1px 3px #26372d14; }
@@ -349,7 +413,9 @@ button:focus-visible,select:focus-visible,input:focus-visible { outline:3px soli
   .metric { min-height:85px; padding:11px; }
   .metric > strong { font-size:17px; }
   .insight-grid { grid-template-columns:minmax(0,1fr); }
-  .workspace-header { align-items:flex-start; }
+  .workspace-header { align-items:flex-start; flex-direction:column; }
+  .workspace-actions { flex-wrap:wrap; width:100%; }
+  .workspace-actions .view-toggle { margin-left:auto; }
   .history-filters { align-items:stretch; }
   .history-search { flex-basis:100%; }
   .history-filters > label:not(.history-search) { flex:1; min-width:calc(50% - 5px); }
