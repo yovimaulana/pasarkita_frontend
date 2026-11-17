@@ -3,6 +3,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuth } from '@/composables/useAuth'
 import { toast } from '@/composables/useToast'
+import { db } from '@/services/store'
 
 const form = reactive({ nama: '', nik: '', alamat: '', wa: '', pw: '', role: 'PEDAGANG' })
 const router = useRouter()
@@ -48,14 +49,21 @@ const submit = () => {
     return
   }
   if (invalid.value) return
-  login({
+  const registration = {
+    id: Date.now(),
     nama: form.nama.trim(),
     nik: form.nik,
     alamat: form.alamat.trim(),
     wa: form.wa,
     role: form.role,
-    status: 'PENDING'
-  })
+    status: 'PENDING',
+    alasan: '',
+    oleh: '',
+    diajukanPada: new Date().toISOString(),
+    fotoKtp: documents.ktp?.type?.startsWith('image/') ? URL.createObjectURL(documents.ktp) : ''
+  }
+  db.registrasi.unshift(registration)
+  login(registration)
   toast('Pendaftaran berhasil. Akun Anda sedang menunggu verifikasi UPT.')
   router.push('/status-verifikasi')
 }

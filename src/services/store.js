@@ -47,9 +47,9 @@ const serviceInvoice = (id, kode, nama, pemohon, nominal, year, month, status = 
 }
 export const db = reactive({
   registrasi: [
-    { id: 1, nama: 'Rahmat Hidayat', role: 'PEDAGANG', nik: '3273010101900001', status: 'PENDING', alasan: '', oleh: '', diajukanPada: '2026-11-01T09:30:00.000Z' },
-    { id: 2, nama: 'Sari Wulandari', role: 'PETUGAS', nik: '3273010101900002', status: 'KOREKSI', alasan: 'Foto KTP buram', oleh: 'Pak Hendra (UPT)', diajukanPada: '2026-10-29T04:15:00.000Z', ditolakPada: '2026-10-30T06:20:00.000Z' },
-    { id: 3, nama: 'Bu Sri', role: 'PEDAGANG', nik: '3273010101900003', status: 'APPROVED', alasan: '', oleh: 'Pak Hendra (UPT)', diajukanPada: '2026-10-27T02:00:00.000Z', disetujuiPada: '2026-10-28T07:45:00.000Z' }],
+    { id: 1, nama: 'Rahmat Hidayat', role: 'PEDAGANG', nik: '3273010101900001', alamat: 'Jl. Pasar Baru No. 12, Kelurahan Sukamaju, Kota Bandung', wa: '081234567890', status: 'PENDING', alasan: '', oleh: '', diajukanPada: '2026-11-01T09:30:00.000Z', fotoKtp: '' },
+    { id: 2, nama: 'Sari Wulandari', role: 'PETUGAS', nik: '3273010101900002', alamat: 'Jl. Melati No. 8, Kecamatan Coblong, Kota Bandung', wa: '081298765432', status: 'KOREKSI', alasan: 'Foto KTP buram', oleh: 'Pak Hendra (UPT)', diajukanPada: '2026-10-29T04:15:00.000Z', ditolakPada: '2026-10-30T06:20:00.000Z', fotoKtp: '' },
+    { id: 3, nama: 'Bu Sri', role: 'PEDAGANG', nik: '3273010101900003', alamat: 'Jl. Cibaduyut No. 4, Kota Bandung', wa: '081355566778', status: 'APPROVED', alasan: '', oleh: 'Pak Hendra (UPT)', diajukanPada: '2026-10-27T02:00:00.000Z', disetujuiPada: '2026-10-28T07:45:00.000Z', fotoKtp: '' }],
   retribusi: [
     { id: 1, komponen: 'Kios', jenis: 'Layanan', harga: 3000, edit: '12 Okt 2026 · Pak Hendra' },
     { id: 2, komponen: 'Los', jenis: 'Layanan', harga: 3000, edit: '12 Okt 2026 · Pak Hendra' },

@@ -9,6 +9,7 @@ const { user } = useAuth()
 const activeTab = ref('MENUNGGU')
 const selectedRegistration = ref(null)
 const rejectionTarget = ref(null)
+const rejectionAction = ref('CORRECTION')
 const rejectionReason = ref('')
 const rejectionError = ref('')
 const query = ref('')
@@ -27,9 +28,11 @@ const pendingCount = computed(() => pendingRegistrations.value.filter(registrati
 const activeCount = computed(() => activeTab.value === 'DISETUJUI' ? approvedRegistrations.value.length : pendingRegistrations.value.length)
 const statusInfo = status => status === 'KOREKSI'
   ? { label: 'Menunggu koreksi', tone: 'correction' }
-  : status === 'APPROVED'
-    ? { label: 'Disetujui', tone: 'approved' }
-    : { label: 'Menunggu verifikasi', tone: 'pending' }
+  : status === 'DITOLAK'
+    ? { label: 'Ditolak', tone: 'rejected' }
+    : status === 'APPROVED'
+      ? { label: 'Disetujui', tone: 'approved' }
+      : { label: 'Menunggu verifikasi', tone: 'pending' }
 const submittedDate = registration => registration.diajukanPada
   ? new Date(registration.diajukanPada).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })
   : 'Tanggal tidak tersedia'
@@ -41,21 +44,24 @@ const approve = registration => {
   selectedRegistration.value = null
   toast(`Registrasi ${registration.nama} berhasil disetujui.`)
 }
-const beginRejection = registration => {
+const beginRejection = (registration, action = 'CORRECTION') => {
   rejectionTarget.value = registration
+  rejectionAction.value = action
   selectedRegistration.value = null
   rejectionReason.value = ''
   rejectionError.value = ''
 }
-const reject = () => {
+const submitDecision = () => {
   if (!rejectionTarget.value) return
   const reason = rejectionReason.value.trim()
   if (reason.length < 8) {
     rejectionError.value = 'Tuliskan alasan minimal 8 karakter agar pemohon tahu apa yang perlu diperbaiki.'
+    toast(rejectionError.value, 'err')
     return
   }
+  const isRejection = rejectionAction.value === 'REJECT'
   Object.assign(rejectionTarget.value, {
-    status: 'KOREKSI', alasan: reason,
+    status: isRejection ? 'DITOLAK' : 'KOREKSI', alasan: reason,
     oleh: user.value?.nama || 'Petugas UPT',
     ditolakPada: new Date().toISOString()
   })
@@ -64,8 +70,14 @@ const reject = () => {
   rejectionReason.value = ''
   rejectionError.value = ''
   selectedRegistration.value = null
-  toast(`Registrasi ${name} dikembalikan untuk dikoreksi.`)
+  toast(isRejection ? `Registrasi ${name} ditolak.` : `Registrasi ${name} diajukan untuk koreksi.`)
 }
+const decisionTitle = computed(() => rejectionAction.value === 'REJECT' ? 'Tolak registrasi' : 'Ajukan koreksi')
+const decisionDescription = computed(() => rejectionAction.value === 'REJECT'
+  ? `${rejectionTarget.value?.nama || 'Pendaftar'} akan menerima keputusan penolakan ini.`
+  : `${rejectionTarget.value?.nama || 'Pendaftar'} akan menerima alasan dan dapat memperbaiki datanya.`)
+const decisionLabel = computed(() => rejectionAction.value === 'REJECT' ? 'Alasan penolakan' : 'Alasan koreksi')
+const decisionButtonLabel = computed(() => rejectionAction.value === 'REJECT' ? 'Tolak registrasi' : 'Ajukan koreksi')
 const dismissDetails = () => { selectedRegistration.value = null }
 </script>
 
@@ -99,7 +111,7 @@ const dismissDetails = () => { selectedRegistration.value = null }
             <header class="applicant-heading"><div><span class="applicant-id">PENDAFTARAN <b>#{{ registration.id }}</b></span><h3>{{ registration.nama }}</h3></div><span :class="['registration-status', statusInfo(registration.status).tone]"><i></i>{{ statusInfo(registration.status).label }}</span></header>
             <div class="applicant-meta"><span class="role-pill">{{ roleName(registration.role) }}</span><span><b>NIK</b>{{ registration.nik }}</span><span><b>Diajukan</b>{{ submittedDate(registration) }}</span></div>
             <div v-if="registration.status === 'KOREKSI'" class="correction-note"><span aria-hidden="true">!</span><div><strong>Alasan perlu koreksi</strong><p>{{ registration.alasan }}</p></div></div>
-            <footer class="applicant-actions"><button type="button" class="details-button" @click="selectedRegistration = registration">Tinjau detail <span aria-hidden="true">↗</span></button><button type="button" class="reject-button" @click="beginRejection(registration)">Minta koreksi</button><button type="button" class="approve-button" @click="approve(registration)"><span aria-hidden="true">✓</span>Setujui registrasi</button></footer>
+            <footer class="applicant-actions"><button type="button" class="details-button" @click="selectedRegistration = registration">Tinjau detail <span aria-hidden="true">↗</span></button><button type="button" class="correction-button" @click="beginRejection(registration, 'CORRECTION')">Ajukan koreksi</button><button type="button" class="reject-button" @click="beginRejection(registration, 'REJECT')">Tolak registrasi</button><button type="button" class="approve-button" @click="approve(registration)"><span aria-hidden="true">✓</span>Setujui registrasi</button></footer>
           </div>
         </article>
       </div>
@@ -114,18 +126,18 @@ const dismissDetails = () => { selectedRegistration.value = null }
   <Modal :open="!!selectedRegistration" :title="selectedRegistration ? `Detail registrasi · ${selectedRegistration.nama}` : 'Detail registrasi'" @close="dismissDetails">
     <article v-if="selectedRegistration" class="registration-detail">
       <div class="detail-applicant-banner"><span class="detail-avatar">{{ selectedRegistration.nama?.charAt(0).toUpperCase() || 'P' }}</span><div><span class="detail-kicker">PENDAFTAR <b>#{{ selectedRegistration.id }}</b></span><h3>{{ selectedRegistration.nama }}</h3><span>{{ roleName(selectedRegistration.role) }}</span></div><span :class="['registration-status', statusInfo(selectedRegistration.status).tone]"><i></i>{{ statusInfo(selectedRegistration.status).label }}</span></div>
-      <div class="registration-facts"><div><span>NIK</span><strong>{{ selectedRegistration.nik }}</strong></div><div><span>Tanggal pendaftaran</span><strong>{{ submittedDate(selectedRegistration) }}</strong></div><div v-if="selectedRegistration.oleh"><span>Ditinjau oleh</span><strong>{{ selectedRegistration.oleh }}</strong></div><div v-if="selectedRegistration.disetujuiPada"><span>Disetujui pada</span><strong>{{ new Date(selectedRegistration.disetujuiPada).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) }}</strong></div></div>
-      <div class="document-section"><div><span class="detail-kicker">DOKUMEN</span><h4>Informasi identitas</h4></div><div class="document-row"><span class="document-icon" aria-hidden="true">▤</span><div><strong>Nomor Induk Kependudukan</strong><span>{{ selectedRegistration.nik }}</span></div><span class="document-status">Tercatat</span></div><p>Pratinjau berkas identitas tidak tersedia pada data demo ini. Cocokkan nomor identitas dengan dokumen asli sesuai prosedur UPT.</p></div>
+      <div class="registration-facts"><div><span>NIK</span><strong>{{ selectedRegistration.nik }}</strong></div><div><span>Nomor WhatsApp</span><strong>{{ selectedRegistration.wa || 'Belum diisi' }}</strong></div><div class="fact-wide"><span>Alamat</span><strong>{{ selectedRegistration.alamat || 'Belum diisi' }}</strong></div><div><span>Tanggal pendaftaran</span><strong>{{ submittedDate(selectedRegistration) }}</strong></div><div v-if="selectedRegistration.oleh"><span>Ditinjau oleh</span><strong>{{ selectedRegistration.oleh }}</strong></div><div v-if="selectedRegistration.disetujuiPada"><span>Disetujui pada</span><strong>{{ new Date(selectedRegistration.disetujuiPada).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) }}</strong></div></div>
+      <div class="document-section"><div><span class="detail-kicker">DOKUMEN</span><h4>Foto identitas pendaftar</h4></div><div v-if="selectedRegistration.fotoKtp" class="document-preview"><img :src="selectedRegistration.fotoKtp" :alt="`Foto KTP ${selectedRegistration.nama}`"></div><div class="document-row"><span class="document-icon" aria-hidden="true">▤</span><div><strong>Nomor Induk Kependudukan</strong><span>{{ selectedRegistration.nik }}</span></div><span class="document-status">{{ selectedRegistration.fotoKtp ? 'Foto tersedia' : 'Foto belum tersedia' }}</span></div><p v-if="!selectedRegistration.fotoKtp">Belum ada foto KTP pada data ini. Cocokkan nomor identitas dengan dokumen asli sesuai prosedur UPT.</p></div>
       <div v-if="selectedRegistration.alasan" class="detail-correction"><strong>Alasan menunggu koreksi</strong><p>{{ selectedRegistration.alasan }}</p></div>
-      <div v-if="selectedRegistration.status !== 'APPROVED'" class="detail-actions"><button class="reject-button" type="button" @click="beginRejection(selectedRegistration)">Minta koreksi</button><button class="approve-button" type="button" @click="approve(selectedRegistration)"><span aria-hidden="true">✓</span>Setujui registrasi</button></div>
+      <div v-if="selectedRegistration.status !== 'APPROVED'" class="detail-actions"><button class="correction-button" type="button" @click="beginRejection(selectedRegistration, 'CORRECTION')">Ajukan koreksi</button><button class="reject-button" type="button" @click="beginRejection(selectedRegistration, 'REJECT')">Tolak registrasi</button><button class="approve-button" type="button" @click="approve(selectedRegistration)"><span aria-hidden="true">✓</span>Setujui registrasi</button></div>
     </article>
   </Modal>
 
-  <Modal :open="!!rejectionTarget" title="Minta perbaikan data" @close="rejectionTarget = null">
+  <Modal :open="!!rejectionTarget" :title="decisionTitle" @close="rejectionTarget = null">
     <div v-if="rejectionTarget" class="rejection-dialog">
-      <div class="rejection-intro"><span class="rejection-icon" aria-hidden="true">!</span><div><h3>Kembalikan untuk dikoreksi</h3><p>{{ rejectionTarget.nama }} akan melihat alasan ini dan dapat memperbaiki datanya.</p></div></div>
-      <label class="reason-field"><span>Alasan koreksi <b>*</b></span><textarea v-model="rejectionReason" rows="4" maxlength="500" placeholder="Contoh: Foto KTP belum jelas, mohon unggah ulang dengan tulisan terbaca." aria-describedby="reason-help reason-error" @input="rejectionError = ''"></textarea><span class="reason-hint-row"><small id="reason-help">Sebutkan bagian yang perlu diperbaiki secara spesifik.</small><small>{{ rejectionReason.length }}/500</small></span><span v-if="rejectionError" id="reason-error" class="report-error" role="alert">{{ rejectionError }}</span></label>
-      <div class="rejection-actions"><button class="btn ghost" type="button" @click="rejectionTarget = null">Kembali</button><button class="request-correction-button" type="button" @click="reject">Kirim alasan koreksi <span aria-hidden="true">→</span></button></div>
+      <div class="rejection-intro"><span class="rejection-icon" aria-hidden="true">!</span><div><h3>{{ decisionTitle }}</h3><p>{{ decisionDescription }}</p></div></div>
+      <label class="reason-field"><span>{{ decisionLabel }} <b>*</b></span><textarea v-model="rejectionReason" rows="4" maxlength="500" :placeholder="rejectionAction === 'REJECT' ? 'Contoh: Dokumen tidak sesuai atau data tidak dapat diverifikasi.' : 'Contoh: Foto KTP belum jelas, mohon unggah ulang dengan tulisan terbaca.'" aria-describedby="reason-help reason-error" @input="rejectionError = ''"></textarea><span class="reason-hint-row"><small id="reason-help">Jelaskan keputusan secara spesifik agar mudah dipahami pemohon.</small><small>{{ rejectionReason.length }}/500</small></span><span v-if="rejectionError" id="reason-error" class="report-error" role="alert">{{ rejectionError }}</span></label>
+      <div class="rejection-actions"><button class="btn ghost" type="button" @click="rejectionTarget = null">Kembali</button><button :class="rejectionAction === 'REJECT' ? 'reject-confirm-button' : 'request-correction-button'" type="button" @click="submitDecision">{{ decisionButtonLabel }} <span aria-hidden="true">→</span></button></div>
     </div>
   </Modal>
 </template>
@@ -181,6 +193,7 @@ const dismissDetails = () => { selectedRegistration.value = null }
 .registration-status i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
 .registration-status.pending { border-color: #efe3c1; background: #fff7df; color: #785c1c; }
 .registration-status.correction { border-color: #efd7d1; background: #fff1ed; color: #923d30; }
+.registration-status.rejected { border-color: #e8c9c2; background: #fbe9e4; color: #923d30; }
 .registration-status.approved { border-color: #d7e8d6; background: #eaf4e9; color: #356a43; }
 .applicant-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; color: #667368; font-size: .65rem; }
 .applicant-meta > span:not(.role-pill) { display: inline-flex; align-items: baseline; gap: 4px; }
@@ -195,6 +208,7 @@ const dismissDetails = () => { selectedRegistration.value = null }
 .details-button { margin-right: auto; border: 1px solid var(--verification-line); background: #fff; color: #617061; }
 .details-button span { margin-left: 3px; }
 .reject-button { border: 1px solid #eadbd7; background: #fff; color: #8d5245; }
+.correction-button { border: 1px solid #e1e8df; background: #f6f9f4; color: #4d7050; }
 .approve-button { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--daun); background: var(--daun); color: #fff; }
 .approve-button > span { font-size: .68rem; }
 .approved-table-wrap { overflow-x: auto; }
@@ -225,8 +239,11 @@ const dismissDetails = () => { selectedRegistration.value = null }
 .registration-facts > div { display: grid; gap: 3px; }
 .registration-facts > div > span { color: var(--ink2); font-size: .62rem; }
 .registration-facts > div > strong { color: var(--ink-strong); font-size: .72rem; font-weight: 650; overflow-wrap: anywhere; }
+.registration-facts .fact-wide { grid-column: 1 / -1; }
 .document-section { display: grid; gap: 9px; padding-top: 13px; border-top: 1px solid var(--verification-line); }
 .document-section h4 { margin-top: 3px; font-size: .78rem; }
+.document-preview { overflow: hidden; max-height: 230px; border-radius: 9px; background: #eef3ec; text-align: center; }
+.document-preview img { display: block; width: 100%; max-height: 230px; object-fit: contain; }
 .document-row { display: flex; align-items: center; gap: 8px; padding: 9px; border: 1px solid #e7ece5; border-radius: 9px; background: #fbfcfa; }
 .document-icon { display: grid; width: 28px; height: 28px; flex: none; place-items: center; border-radius: 8px; background: #f0f4ee; color: #6b7b6a; }
 .document-row > div { display: grid; min-width: 0; flex: 1; gap: 2px; }
@@ -257,11 +274,15 @@ const dismissDetails = () => { selectedRegistration.value = null }
 .rejection-actions .btn.ghost { border: 1px solid var(--verification-line); }
 .request-correction-button { border: 1px solid #a95040; background: #a95040; color: #fff; }
 .request-correction-button > span { margin-left: 3px; }
+.reject-confirm-button { border: 1px solid #923d30; background: #923d30; color: #fff; }
+.reject-confirm-button > span { margin-left: 3px; }
 @media (hover: hover) and (pointer: fine) {
   .details-button:hover, .reject-button:hover { background: #fbf8f6; }
+  .correction-button:hover { background: #eaf2e7; }
   .approve-button:hover { border-color: var(--daun-dark); background: var(--daun-dark); }
   .clear-search:hover { text-decoration: underline; text-underline-offset: 3px; }
   .request-correction-button:hover { border-color: #913f33; background: #913f33; }
+  .reject-confirm-button:hover { border-color: #7d3026; background: #7d3026; }
 }
 @media (max-width: 720px) {
   .verification-summary { flex-wrap: wrap; row-gap: 10px; }
