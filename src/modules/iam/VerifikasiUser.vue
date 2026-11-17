@@ -17,15 +17,16 @@ const normalize = value => (value || '').trim().toLocaleLowerCase('id')
 const roleName = role => ({ PEDAGANG: 'Pedagang', PETUGAS: 'Petugas lapangan', UPT: 'Admin UPT Pasar' })[role] || role
 const pendingRegistrations = computed(() => db.registrasi.filter(registration => ['PENDING', 'KOREKSI'].includes(registration.status)))
 const approvedRegistrations = computed(() => db.registrasi.filter(registration => registration.status === 'APPROVED'))
+const rejectedRegistrations = computed(() => db.registrasi.filter(registration => registration.status === 'DITOLAK'))
 const matchingRegistrations = list => {
   const search = normalize(query.value)
   return list.filter(registration => !search || [registration.nama, registration.nik, roleName(registration.role)].some(value => normalize(value).includes(search)))
 }
 const reviewList = computed(() => matchingRegistrations(pendingRegistrations.value))
 const approvedList = computed(() => matchingRegistrations(approvedRegistrations.value))
+const rejectedList = computed(() => matchingRegistrations(rejectedRegistrations.value))
 const correctionCount = computed(() => pendingRegistrations.value.filter(registration => registration.status === 'KOREKSI').length)
 const pendingCount = computed(() => pendingRegistrations.value.filter(registration => registration.status === 'PENDING').length)
-const activeCount = computed(() => activeTab.value === 'DISETUJUI' ? approvedRegistrations.value.length : pendingRegistrations.value.length)
 const statusInfo = status => status === 'KOREKSI'
   ? { label: 'Menunggu koreksi', tone: 'correction' }
   : status === 'DITOLAK'
@@ -102,6 +103,7 @@ const dismissDetails = () => { selectedRegistration.value = null }
       <nav class="registration-tabs" aria-label="Filter status registrasi">
         <button type="button" :class="{ active: activeTab === 'MENUNGGU' }" :aria-pressed="activeTab === 'MENUNGGU'" @click="activeTab = 'MENUNGGU'">Perlu diproses <span v-if="pendingRegistrations.length">{{ pendingRegistrations.length }}</span></button>
         <button type="button" :class="{ active: activeTab === 'DISETUJUI' }" :aria-pressed="activeTab === 'DISETUJUI'" @click="activeTab = 'DISETUJUI'">Sudah disetujui <span v-if="approvedRegistrations.length">{{ approvedRegistrations.length }}</span></button>
+        <button type="button" :class="{ active: activeTab === 'DITOLAK' }" :aria-pressed="activeTab === 'DITOLAK'" @click="activeTab = 'DITOLAK'">Ditolak <span v-if="rejectedRegistrations.length">{{ rejectedRegistrations.length }}</span></button>
       </nav>
 
       <div v-if="activeTab === 'MENUNGGU' && reviewList.length" class="registration-list">
@@ -116,9 +118,12 @@ const dismissDetails = () => { selectedRegistration.value = null }
         </article>
       </div>
       <div v-else-if="activeTab === 'DISETUJUI' && approvedList.length" class="approved-table-wrap">
-        <table class="approved-table"><thead><tr><th>PENDAFTAR</th><th>PERAN</th><th>DISETUJUI OLEH</th><th>TANGGAL PERSETUJUAN</th><th>STATUS</th></tr></thead><tbody><tr v-for="registration in approvedList" :key="registration.id"><td><button class="approved-person" type="button" @click="selectedRegistration = registration"><span>{{ registration.nama?.charAt(0).toUpperCase() || 'P' }}</span><strong>{{ registration.nama }}</strong></button></td><td>{{ roleName(registration.role) }}</td><td>{{ registration.oleh || '—' }}</td><td>{{ registration.disetujuiPada ? new Date(registration.disetujuiPada).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Tanggal tidak tersedia' }}</td><td><span class="approved-table-status"><i></i>Aktif</span></td></tr></tbody></table>
+        <table class="approved-table"><thead><tr><th>PENDAFTAR</th><th>PERAN</th><th>DISETUJUI OLEH</th><th>TANGGAL PERSETUJUAN</th><th>STATUS</th><th>AKSI</th></tr></thead><tbody><tr v-for="registration in approvedList" :key="registration.id"><td><button class="approved-person" type="button" @click="selectedRegistration = registration"><span>{{ registration.nama?.charAt(0).toUpperCase() || 'P' }}</span><strong>{{ registration.nama }}</strong></button></td><td>{{ roleName(registration.role) }}</td><td>{{ registration.oleh || '—' }}</td><td>{{ registration.disetujuiPada ? new Date(registration.disetujuiPada).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Tanggal tidak tersedia' }}</td><td><span class="approved-table-status"><i></i>Aktif</span></td><td><button class="table-detail-button" type="button" @click="selectedRegistration = registration">Lihat detail</button></td></tr></tbody></table>
       </div>
-      <div v-else class="registration-empty"><span class="empty-state-icon" aria-hidden="true">{{ activeTab === 'MENUNGGU' ? '✓' : '◎' }}</span><h3>{{ query ? 'Pendaftar tidak ditemukan' : activeTab === 'MENUNGGU' ? 'Semua permintaan sudah ditinjau' : 'Belum ada akun yang disetujui' }}</h3><p>{{ query ? 'Coba kata kunci lain.' : activeTab === 'MENUNGGU' ? 'Permintaan baru dan yang menunggu koreksi akan muncul di sini.' : 'Akun yang telah disetujui akan tercatat di daftar ini.' }}</p><button v-if="query" type="button" class="clear-search" @click="query = ''">Hapus pencarian</button></div>
+      <div v-else-if="activeTab === 'DITOLAK' && rejectedList.length" class="approved-table-wrap">
+        <table class="approved-table rejected-table"><thead><tr><th>PENDAFTAR</th><th>PERAN</th><th>DITOLAK OLEH</th><th>TANGGAL PENOLAKAN</th><th>STATUS</th><th>AKSI</th></tr></thead><tbody><tr v-for="registration in rejectedList" :key="registration.id"><td><button class="approved-person" type="button" @click="selectedRegistration = registration"><span>{{ registration.nama?.charAt(0).toUpperCase() || 'P' }}</span><strong>{{ registration.nama }}</strong></button></td><td>{{ roleName(registration.role) }}</td><td>{{ registration.oleh || '—' }}</td><td>{{ registration.ditolakPada ? new Date(registration.ditolakPada).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Tanggal tidak tersedia' }}</td><td><span class="rejected-table-status"><i></i>Ditolak</span></td><td><button class="table-detail-button" type="button" @click="selectedRegistration = registration">Lihat detail</button></td></tr></tbody></table>
+      </div>
+      <div v-else class="registration-empty"><span class="empty-state-icon" aria-hidden="true">{{ activeTab === 'MENUNGGU' ? '✓' : '◎' }}</span><h3>{{ query ? 'Pendaftar tidak ditemukan' : activeTab === 'MENUNGGU' ? 'Semua permintaan sudah ditinjau' : activeTab === 'DISETUJUI' ? 'Belum ada akun yang disetujui' : 'Belum ada registrasi yang ditolak' }}</h3><p>{{ query ? 'Coba kata kunci lain.' : activeTab === 'MENUNGGU' ? 'Permintaan baru dan yang menunggu koreksi akan muncul di sini.' : activeTab === 'DISETUJUI' ? 'Akun yang telah disetujui akan tercatat di daftar ini.' : 'Registrasi yang ditolak akan tercatat di daftar ini.' }}</p><button v-if="query" type="button" class="clear-search" @click="query = ''">Hapus pencarian</button></div>
       <footer class="panel-footnote"><span aria-hidden="true">i</span>Permintaan berstatus menunggu koreksi dapat ditinjau kembali setelah pemohon memperbaiki datanya.</footer>
     </section>
   </div>
@@ -220,6 +225,10 @@ const dismissDetails = () => { selectedRegistration.value = null }
 .approved-person > span { display: grid; width: 27px; height: 27px; place-items: center; border-radius: 8px; background: #eef4eb; color: #527153; font: 700 .68rem var(--f-d); }
 .approved-table-status { display: inline-flex; align-items: center; gap: 5px; color: #426d47; font-size: .63rem; font-weight: 600; }
 .approved-table-status i { width: 5px; height: 5px; border-radius: 50%; background: #55845a; }
+.rejected-table-status { display: inline-flex; align-items: center; gap: 5px; color: #923d30; font-size: .63rem; font-weight: 600; }
+.rejected-table-status i { width: 5px; height: 5px; border-radius: 50%; background: #b95d48; }
+.table-detail-button { min-height: 28px; padding: 5px 8px; border: 1px solid var(--verification-line); border-radius: 7px; background: #fff; color: var(--daun-dark); font-size: .61rem; font-weight: 650; white-space: nowrap; }
+.table-detail-button:hover { background: #f0f6ee; }
 .registration-empty { display: grid; justify-items: center; padding: 34px 18px 38px; text-align: center; }
 .empty-state-icon { display: grid; width: 43px; height: 43px; place-items: center; margin-bottom: 9px; border: 1px solid #e0e9de; border-radius: 14px; background: #f4f8f2; color: #5e805f; font-size: 1rem; }
 .registration-empty h3 { font-size: .86rem; }
