@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onActivated, onMounted, onUnmounted, ref, watch } from 'vue'
 import { db, expirePendingInvoices } from '@/services/store'
 import { rupiah } from '@/services/mock'
 import { paymentFine, paymentLateDays, paymentTotal, paymentWindow } from '@/services/paymentRules'
@@ -24,6 +24,8 @@ const offlineUniqueCode = ref(0)
 const offlineProof = ref('')
 const offlineProofName = ref('')
 const offlineProofInput = ref(null)
+const lastRecordedPayment = ref(null)
+const invoiceRevision = ref(0)
 const offlineBanks = [
   { id: 'BRI', nama: 'Bank BRI', nomor: '0000-01-000000-00-0', atasNama: 'UPT Pasar Kita' },
   { id: 'BNI', nama: 'Bank BNI', nomor: '0000-0000-0000-000', atasNama: 'UPT Pasar Kita' },
@@ -31,10 +33,17 @@ const offlineBanks = [
 ]
 let timer
 
-const outstanding = computed(() => db.retribusiTagihan
+const outstanding = computed(() => {
+  invoiceRevision.value
+  return db.retribusiTagihan
   .filter(invoice => invoice.status === 'MENUNGGU')
   .slice()
-  .sort((a, b) => new Date(a.batasPembayaran || 0) - new Date(b.batasPembayaran || 0)))
+  .sort((a, b) => {
+    const aDue = a.batasPembayaran ? new Date(a.batasPembayaran).getTime() : Number.MAX_SAFE_INTEGER
+    const bDue = b.batasPembayaran ? new Date(b.batasPembayaran).getTime() : Number.MAX_SAFE_INTEGER
+    return aDue - bDue
+  })
+})
 const overdueCount = computed(() => outstanding.value.filter(invoice => paymentLateDays(invoice, clock.value) > 0).length)
 const outstandingTotal = computed(() => outstanding.value.reduce((sum, invoice) => sum + paymentTotal(invoice, clock.value), 0))
 const overdueFineTotal = computed(() => outstanding.value.reduce((sum, invoice) => sum + paymentFine(invoice, clock.value), 0))
@@ -91,6 +100,7 @@ const selectStall = stall => {
 }
 watch([query, typeFilter, urgencyFilter], () => { page.value = 1; selectedCode.value = '' })
 watch(pageCount, count => { if (page.value > count) page.value = count })
+watch(() => db.retribusiTagihan.length, () => { invoiceRevision.value += 1 })
 
 const paymentKind = invoice => invoice.tipe === 'layanan' ? 'Retribusi layanan' : 'Retribusi sewa lapak'
 const formatDate = date => date ? new Date(date).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) : '—'
@@ -176,6 +186,8 @@ const recordOfflineTransaction = invoice => {
     barang: [...(invoice.barang || [])], status: 'SELESAI', metodePembayaran: invoice.metodePembayaran,
     metodePembayaranOffline: invoice.metodePembayaranOffline, kodeVerifikasi: invoice.kodeVerifikasi,
     buktiPembayaran: invoice.buktiPembayaran, dicatatOleh: invoice.dicatatOleh,
+    sumberPencatatan: invoice.sumberPencatatan || 'PETUGAS',
+    dicatatPada: invoice.dicatatPada,
     rekeningTujuan: invoice.rekeningTujuan || null, dibuatPada: invoice.dibuatPada,
     dibayarPada: invoice.dibayarPada, tanggal: invoice.dibayarPada
   }
@@ -201,6 +213,7 @@ const saveOfflinePayment = () => {
   invoice.dibayarPada = paidAt
   invoice.dicatatPada = new Date().toISOString()
   invoice.dicatatOleh = user.value?.nama || 'Petugas Lapangan'
+  invoice.sumberPencatatan = 'PETUGAS'
   invoice.metodePembayaran = methodNames[offlineMethod.value]
   invoice.metodePembayaranOffline = offlineMethod.value
   invoice.kodeVerifikasi = ['QR_STATIS', 'TRANSFER'].includes(offlineMethod.value) ? String(offlineUniqueCode.value) : null
@@ -230,6 +243,13 @@ const saveOfflinePayment = () => {
     }
   }
   recordOfflineTransaction(invoice)
+  lastRecordedPayment.value = {
+    invoiceId: invoice.id,
+    kode: invoice.kode,
+    pemohon: invoice.pemohon,
+    dicatatOleh: invoice.dicatatOleh,
+    dicatatPada: invoice.dicatatPada
+  }
   closeOfflineForm()
   toast('Pembayaran offline berhasil dicatat beserta bukti dan petugas pencatat.')
 }
@@ -240,14 +260,20 @@ const clearFilters = () => {
   selectedCode.value = ''
 }
 
-onMounted(() => {
+const refreshInvoices = () => {
   expirePendingInvoices()
+  invoiceRevision.value += 1
+}
+onMounted(() => {
+  refreshInvoices()
   timer = setInterval(() => {
     clock.value = Date.now()
     expirePendingInvoices(clock.value)
+    invoiceRevision.value += 1
   }, 60_000)
 })
 onUnmounted(() => clearInterval(timer))
+onActivated(refreshInvoices)
 </script>
 
 <template>
@@ -263,7 +289,11 @@ onUnmounted(() => clearInterval(timer))
       <div class="summary-item"><span>Total yang perlu dibayar</span><strong>{{ rupiah(outstandingTotal) }}</strong><small>Termasuk denda berjalan</small></div>
       <div class="summary-item fine-summary"><span>Akumulasi denda</span><strong>{{ rupiah(overdueFineTotal) }}</strong><small>Retribusi layanan tertunggak</small></div>
     </section>
-
+    <div v-if="lastRecordedPayment" class="recorded-payment-notice" role="status">
+      <span class="recorded-payment-icon" aria-hidden="true">✓</span>
+      <div><strong>Pembayaran berhasil dicatat oleh petugas</strong><p>Invoice {{ lastRecordedPayment.invoiceId }} · {{ lastRecordedPayment.pemohon || 'Pedagang' }} · Lapak {{ lastRecordedPayment.kode || 'Retribusi pasar' }}</p><small>Dicatat oleh <b>{{ lastRecordedPayment.dicatatOleh }}</b> pada {{ formatDate(lastRecordedPayment.dicatatPada) }}.</small></div>
+      <button type="button" aria-label="Tutup notifikasi pencatatan pembayaran" @click="lastRecordedPayment = null">×</button>
+    </div>
     <section class="queue-panel" aria-label="Daftar tagihan menunggu pembayaran">
       <header class="queue-heading"><div><h2>Lapak menunggu pembayaran</h2><p>Pilih lapak di peta atau daftar untuk melihat seluruh tagihannya.</p></div><span class="queue-count">{{ pendingStalls.length }} lapak</span></header>
       <div class="queue-toolbar">
@@ -366,7 +396,7 @@ onUnmounted(() => clearInterval(timer))
               <span v-if="offlineProofName" class="offline-proof-name">{{ offlineProofName }}</span>
             </label>
 
-            <footer class="offline-form-footer"><p>Dicatat sebagai <strong>{{ user?.nama || 'Petugas Lapangan' }}</strong></p><div><button type="button" class="offline-cancel" @click="closeOfflineForm">Batal</button><button type="submit" class="offline-submit" :disabled="!offlineProof">Simpan pembayaran</button></div></footer>
+            <footer class="offline-form-footer"><p><span class="staff-flag">PETUGAS</span> Dicatat sebagai <strong>{{ user?.nama || 'Petugas Lapangan' }}</strong></p><div><button type="button" class="offline-cancel" @click="closeOfflineForm">Batal</button><button type="submit" class="offline-submit" :disabled="!offlineProof">Simpan pembayaran</button></div></footer>
           </form>
         </section>
       </div>
@@ -390,6 +420,13 @@ onUnmounted(() => clearInterval(timer))
 .summary-item strong { color:#2d4233; font:700 20px/1.1 var(--f-d); font-variant-numeric:tabular-nums; letter-spacing:-.035em; }
 .summary-item strong.summary-overdue { color:#a4513d; }
 .summary-item small { color:#9aa39a; font-size:9px; }
+.recorded-payment-notice { display:flex; align-items:flex-start; gap:10px; border:1px solid #cfe2cf; border-radius:10px; padding:11px 13px; background:#f1f8f0; color:#466048; }
+.recorded-payment-icon { display:grid; width:24px; height:24px; flex:none; place-items:center; border-radius:50%; background:#5c8960; color:#fff; font-size:12px; font-weight:800; }
+.recorded-payment-notice > div { display:grid; min-width:0; gap:3px; flex:1; }
+.recorded-payment-notice strong { color:#355b3b; font-size:11px; }
+.recorded-payment-notice p,.recorded-payment-notice small { color:#708171; font-size:9px; line-height:1.4; }
+.recorded-payment-notice small b { color:#4d654f; }
+.recorded-payment-notice > button { border:0; background:transparent; color:#789079; cursor:pointer; font-size:17px; line-height:1; }
 .queue-panel { overflow:hidden; border:1px solid var(--pay-line); border-radius:12px; background:#fff; }
 .queue-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:17px 19px 13px; }
 .queue-heading h2 { font-size:18px; letter-spacing:-.03em; }
@@ -533,6 +570,7 @@ onUnmounted(() => clearInterval(timer))
 .offline-form-footer { display:flex; align-items:center; justify-content:space-between; gap:12px; border-top:1px solid #e8ede7; padding-top:13px; }
 .offline-form-footer > p { color:#899489; font-size:9px; }
 .offline-form-footer > p strong { color:#4d654f; }
+.staff-flag { display:inline-flex; margin-right:5px; padding:3px 5px; border-radius:4px; background:#e4efe2; color:#4c754f; font-size:8px; font-weight:750; letter-spacing:.05em; }
 .offline-form-footer > div { display:flex; gap:8px; }
 .offline-cancel,.offline-submit { min-height:36px; border-radius:7px; padding:0 13px; font-size:9px; font-weight:700; }
 .offline-cancel { border:1px solid #dfe6dc; color:#536454; background:#fff; }

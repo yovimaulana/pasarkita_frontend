@@ -99,6 +99,8 @@ const typeLabel = payment => payment.tipe === 'layanan' ? 'Retribusi layanan' : 
 const periodLabel = payment => payment.tipe === 'layanan' ? paymentWindow(payment) : payment.periode || '6 bulan'
 const dateLabel = value => value ? new Date(value).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'
 const timestampLabel = payment => payment.status === 'MENUNGGU' ? `Jatuh tempo ${dateLabel(payment.batasPembayaran)}` : dateLabel(transactionDate(payment))
+const isStaffRecorded = payment => Boolean(payment.dicatatOleh || payment.sumberPencatatan === 'PETUGAS')
+const recordedAtLabel = payment => dateLabel(payment.dicatatPada || payment.dibayarPada || payment.tanggal)
 const statusLabel = status => ({ MENUNGGU: 'Menunggu pembayaran', SELESAI: 'Berhasil', EXPIRED: 'Kedaluwarsa' })[status] || status
 const clearFilters = () => { search.value = ''; statusFilter.value = 'SEMUA'; typeFilter.value = 'SEMUA'; monthFilter.value = 'SEMUA' }
 watch([search, statusFilter, typeFilter, monthFilter], () => { page.value = 1 })
@@ -154,7 +156,7 @@ onUnmounted(() => clearInterval(clockTimer))
             <td><div class="table-person"><span>{{ (payment.pemohon || 'P').charAt(0).toLocaleUpperCase('id-ID') }}</span><div><strong>{{ payment.nama || payment.pemohon || 'Pedagang tidak diketahui' }}</strong><small>{{ payment.pemohon || '—' }} · {{ payment.kode || 'Retribusi pasar' }}</small></div></div></td>
             <td><strong>{{ typeLabel(payment) }}</strong><small>{{ periodLabel(payment) }}</small></td>
             <td><span :class="['history-status', payment.status.toLowerCase()]"><i></i>{{ statusLabel(payment.status) }}<small v-if="payment.status === 'MENUNGGU' && overdueDays(payment)">{{ overdueDays(payment) }} hari terlambat</small></span></td>
-            <td><strong>{{ timestampLabel(payment) }}</strong><small v-if="payment.status === 'SELESAI' && payment.metodePembayaran">{{ payment.metodePembayaran }}</small></td>
+            <td><strong>{{ timestampLabel(payment) }}</strong><small v-if="payment.status === 'SELESAI' && payment.metodePembayaran">{{ payment.metodePembayaran }}</small><span v-if="isStaffRecorded(payment)" class="staff-recorded-flag"><i>✓</i> Dicatat petugas: {{ payment.dicatatOleh }}</span></td>
             <td class="align-right amount-col"><strong>{{ rupiah(totalFor(payment)) }}</strong><small v-if="fineFor(payment)">Termasuk denda {{ rupiah(fineFor(payment)) }}</small></td>
             <td><button type="button" class="detail-link" @click="selectedId = String(payment.invoiceId || payment.id)">Detail <span aria-hidden="true">↗</span></button></td>
           </tr></tbody>
@@ -163,7 +165,7 @@ onUnmounted(() => clearInterval(clockTimer))
       <div v-else-if="filteredRows.length" class="history-card-list">
         <article v-for="payment in visibleRows" :key="payment.invoiceId || payment.id" class="history-card" :class="{ pending: payment.status === 'MENUNGGU', expired: payment.status === 'EXPIRED' }">
           <div class="history-card-main"><span class="history-card-mark">{{ (payment.pemohon || 'P').charAt(0).toLocaleUpperCase('id-ID') }}</span><div><span :class="['history-status', payment.status.toLowerCase()]"><i></i>{{ statusLabel(payment.status) }}</span><h3>{{ payment.nama || payment.pemohon || 'Pedagang tidak diketahui' }}</h3><p>{{ payment.pemohon || '—' }} · {{ payment.kode || 'Retribusi pasar' }}</p></div></div>
-          <div class="history-card-facts"><span>{{ typeLabel(payment) }}<small>{{ periodLabel(payment) }}</small></span><span>{{ timestampLabel(payment) }}<small>{{ payment.id || payment.invoiceId }}</small></span><strong>{{ rupiah(totalFor(payment)) }}<small v-if="fineFor(payment)">Denda {{ rupiah(fineFor(payment)) }}</small></strong></div>
+          <div class="history-card-facts"><span>{{ typeLabel(payment) }}<small>{{ periodLabel(payment) }}</small></span><span>{{ timestampLabel(payment) }}<small>{{ payment.id || payment.invoiceId }}</small><small v-if="isStaffRecorded(payment)" class="staff-recorded-flag"><i>✓</i> Petugas: {{ payment.dicatatOleh }}</small></span><strong>{{ rupiah(totalFor(payment)) }}<small v-if="fineFor(payment)">Denda {{ rupiah(fineFor(payment)) }}</small></strong></div>
           <button type="button" class="detail-link" @click="selectedId = String(payment.invoiceId || payment.id)">Lihat detail <span aria-hidden="true">→</span></button>
         </article>
       </div>
@@ -173,12 +175,17 @@ onUnmounted(() => clearInterval(clockTimer))
     </section>
 
     <Teleport to="body"><div v-if="selectedPayment" class="payment-detail-backdrop" @click.self="selectedId = ''" @keydown.esc="selectedId = ''"><section class="payment-detail-dialog" role="dialog" aria-modal="true" aria-labelledby="payment-detail-title">
-      <header><div><p>RINCIAN TRANSAKSI</p><h2 id="payment-detail-title">{{ typeLabel(selectedPayment) }}</h2><span>{{ selectedPayment.id || selectedPayment.invoiceId }}</span></div><button type="button" aria-label="Tutup detail" @click="selectedId = ''">×</button></header>
-      <div class="detail-status-line"><span :class="['history-status', selectedPayment.status.toLowerCase()]"><i></i>{{ statusLabel(selectedPayment.status) }}</span><strong>{{ rupiah(totalFor(selectedPayment)) }}</strong></div>
-      <dl class="payment-detail-grid"><div><dt>Nama usaha</dt><dd>{{ selectedPayment.nama || '—' }}</dd></div><div><dt>Pedagang</dt><dd>{{ selectedPayment.pemohon || '—' }}</dd></div><div><dt>Kode lapak</dt><dd>{{ selectedPayment.kode || 'Retribusi pasar' }}</dd></div><div><dt>Periode pembayaran</dt><dd>{{ periodLabel(selectedPayment) }}</dd></div><div><dt>Tanggal pembayaran / batas bayar</dt><dd>{{ timestampLabel(selectedPayment) }}</dd></div><div><dt>Metode pembayaran</dt><dd>{{ selectedPayment.metodePembayaran || 'Belum dibayar' }}</dd></div><div><dt>Nilai retribusi</dt><dd>{{ rupiah(selectedPayment.nominal || 0) }}</dd></div><div><dt>Denda{{ overdueDays(selectedPayment) ? ` · ${overdueDays(selectedPayment)} hari terlambat` : '' }}</dt><dd>{{ rupiah(fineFor(selectedPayment)) }}</dd></div><div v-if="selectedPayment.kodeVerifikasi"><dt>Kode verifikasi</dt><dd>+{{ selectedPayment.kodeVerifikasi }}</dd></div><div v-if="selectedPayment.dicatatOleh"><dt>Dicatat oleh</dt><dd>{{ selectedPayment.dicatatOleh }}</dd></div></dl>
+      <header class="detail-dialog-header"><div><p class="detail-kicker">RINCIAN TRANSAKSI</p><h2 id="payment-detail-title">{{ typeLabel(selectedPayment) }}</h2><span class="detail-invoice">Invoice {{ selectedPayment.invoiceId || selectedPayment.id }}</span></div><button type="button" class="detail-close" aria-label="Tutup detail" @click="selectedId = ''">×</button></header>
+      <div class="detail-hero">
+        <div class="detail-identity"><span class="detail-avatar">{{ (selectedPayment.pemohon || 'P').charAt(0).toLocaleUpperCase('id-ID') }}</span><div><strong>{{ selectedPayment.nama || selectedPayment.pemohon || 'Pedagang tidak diketahui' }}</strong><span>{{ selectedPayment.pemohon || 'Nama pedagang belum tersedia' }} · {{ selectedPayment.kode || 'Retribusi pasar' }}</span></div></div>
+        <div class="detail-total"><span>Total pembayaran</span><strong>{{ rupiah(totalFor(selectedPayment)) }}</strong><span :class="['history-status', selectedPayment.status.toLowerCase()]"><i></i>{{ statusLabel(selectedPayment.status) }}</span></div>
+      </div>
+      <div v-if="isStaffRecorded(selectedPayment)" class="detail-staff-banner"><span class="detail-staff-icon">✓</span><div><strong>Pembayaran dicatat oleh petugas</strong><p>{{ selectedPayment.dicatatOleh }} mencatat transaksi ini pada {{ recordedAtLabel(selectedPayment) }}.</p></div></div>
+      <div class="detail-section-heading"><div><h3>Informasi pembayaran</h3><p>Rincian tagihan dan status transaksi</p></div></div>
+      <dl class="payment-detail-grid"><div><dt>Jenis pembayaran</dt><dd>{{ typeLabel(selectedPayment) }}</dd></div><div><dt>Periode pembayaran</dt><dd>{{ periodLabel(selectedPayment) }}</dd></div><div><dt>Tanggal pembayaran / batas bayar</dt><dd>{{ timestampLabel(selectedPayment) }}</dd></div><div><dt>Metode pembayaran</dt><dd>{{ selectedPayment.metodePembayaran || 'Belum dibayar' }}</dd></div><div><dt>Nilai retribusi</dt><dd>{{ rupiah(selectedPayment.nominal || 0) }}</dd></div><div><dt>Denda{{ overdueDays(selectedPayment) ? ` · ${overdueDays(selectedPayment)} hari terlambat` : '' }}</dt><dd>{{ rupiah(fineFor(selectedPayment)) }}</dd></div><div v-if="selectedPayment.kodeVerifikasi"><dt>Kode verifikasi</dt><dd>+{{ selectedPayment.kodeVerifikasi }}</dd></div><div><dt>ID transaksi</dt><dd>{{ selectedPayment.id || selectedPayment.invoiceId }}</dd></div></dl>
       <div v-if="selectedPayment.rekeningTujuan" class="detail-bank"><span>Rekening tujuan</span><strong>{{ selectedPayment.rekeningTujuan.nama }} · {{ selectedPayment.rekeningTujuan.nomor }}</strong><small>Atas nama {{ selectedPayment.rekeningTujuan.atasNama }}</small></div>
-      <figure v-if="selectedPayment.buktiPembayaran" class="payment-evidence"><figcaption>Bukti pembayaran</figcaption><img :src="selectedPayment.buktiPembayaran" alt="Bukti pembayaran yang diunggah petugas"></figure>
-      <footer><button type="button" @click="selectedId = ''">Tutup detail</button></footer>
+      <figure v-if="selectedPayment.buktiPembayaran" class="payment-evidence"><figcaption><span>Bukti pembayaran</span><small>Dokumen yang diunggah saat pencatatan</small></figcaption><img :src="selectedPayment.buktiPembayaran" alt="Bukti pembayaran yang diunggah petugas"></figure>
+      <footer><button type="button" class="detail-close-action" @click="selectedId = ''">Tutup detail</button></footer>
     </section></div></Teleport>
   </main>
 </template>
@@ -255,6 +262,8 @@ onUnmounted(() => clearInterval(clockTimer))
 .table-person small,.history-table td > small { color:#89948a; font-size:8px; }
 .history-table td > strong { display:block; color:#4d5e50; font-size:9px; font-weight:650; }
 .history-table td > small { display:block; margin-top:4px; }
+.staff-recorded-flag { display:flex !important; align-items:center; gap:4px; margin-top:5px !important; color:#4b7653 !important; font-size:7px !important; font-weight:700; white-space:normal; }
+.staff-recorded-flag i { display:inline-grid; width:12px; height:12px; place-items:center; border-radius:50%; color:#fff; background:#67916b; font-size:7px; font-style:normal; }
 .history-status { display:inline-flex; align-items:center; gap:5px; color:#8b6b2d; font-size:8px; font-weight:650; white-space:nowrap; }
 .history-status i { width:6px; height:6px; flex:none; border-radius:50%; background:currentColor; }
 .history-status.selesai { color:#4d7954; }
@@ -291,25 +300,47 @@ onUnmounted(() => clearInterval(clockTimer))
 .history-pagination button:disabled { cursor:default; opacity:.45; }
 .payment-detail-backdrop { position:fixed; z-index:1000; inset:0; display:grid; place-items:center; overflow:auto; padding:20px; background:rgb(24 36 28 / 55%); }
 .payment-detail-dialog { width:min(600px,100%); max-height:92vh; overflow:auto; border-radius:14px; padding:20px; background:#fff; box-shadow:0 24px 70px rgb(20 34 24 / 24%); }
-.payment-detail-dialog > header { display:flex; justify-content:space-between; gap:14px; border-bottom:1px solid #e8ede7; padding-bottom:13px; }
-.payment-detail-dialog > header p { color:#708270; font-size:8px; font-weight:750; letter-spacing:.1em; }
-.payment-detail-dialog > header h2 { margin-top:4px; color:#304333; font-size:18px; }
-.payment-detail-dialog > header span { display:block; margin-top:4px; color:#879287; font-size:9px; }
-.payment-detail-dialog > header button { width:32px; height:32px; border:1px solid #dfe6dc; border-radius:7px; color:#536454; background:#fff; font-size:20px; }
-.detail-status-line { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px 0; }
-.detail-status-line > strong { color:#304834; font:700 19px var(--f-d); }
+.detail-dialog-header { display:flex; justify-content:space-between; gap:14px; padding-bottom:15px; }
+.detail-kicker { color:#5f8564; font-size:8px; font-weight:750; letter-spacing:.12em; }
+.detail-dialog-header h2 { margin-top:5px; color:#273b2c; font-size:20px; letter-spacing:-.04em; }
+.detail-invoice { display:block; margin-top:5px; color:#879287; font-size:9px; }
+.detail-close { width:32px; height:32px; border:1px solid #dfe6dc; border-radius:8px; color:#536454; background:#fff; font-size:20px; line-height:1; }
+.detail-close:hover { color:#294d31; background:#f3f7f1; }
+.detail-hero { display:flex; align-items:center; justify-content:space-between; gap:15px; border-radius:11px; padding:14px; background:#f4f8f2; }
+.detail-identity { display:flex; align-items:center; gap:10px; min-width:0; }
+.detail-avatar { display:grid; width:42px; height:42px; flex:none; place-items:center; border-radius:11px; color:#fff; background:#5a805e; font-size:15px; font-weight:750; }
+.detail-identity > div { display:grid; min-width:0; gap:4px; }
+.detail-identity strong { overflow:hidden; color:#304834; font-size:11px; text-overflow:ellipsis; white-space:nowrap; }
+.detail-identity span { overflow:hidden; color:#7e8d80; font-size:8px; text-overflow:ellipsis; white-space:nowrap; }
+.detail-total { display:grid; flex:none; justify-items:end; gap:4px; }
+.detail-total > span:first-child { color:#839084; font-size:8px; }
+.detail-total > strong { color:#2f5235; font:700 20px/1 var(--f-d); letter-spacing:-.04em; }
+.detail-total .history-status { margin-top:2px; }
+.detail-staff-banner { display:flex; align-items:center; gap:9px; margin-top:12px; border:1px solid #cfe2cf; border-radius:9px; padding:10px 11px; background:#f1f8f0; }
+.detail-staff-icon { display:grid; width:23px; height:23px; flex:none; place-items:center; border-radius:50%; color:#fff; background:#628c67; font-size:11px; font-weight:800; }
+.detail-staff-banner div { display:grid; gap:3px; }
+.detail-staff-banner strong { color:#3e6745; font-size:9px; }
+.detail-staff-banner p { color:#769078; font-size:8px; line-height:1.35; }
+.detail-section-heading { display:flex; align-items:end; justify-content:space-between; margin:17px 0 8px; }
+.detail-section-heading h3 { color:#3b5040; font-size:12px; }
+.detail-section-heading p { margin-top:3px; color:#89958b; font-size:8px; }
 .payment-detail-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:13px; border-radius:9px; padding:14px; background:#f6f8f5; }
 .payment-detail-grid > div { display:grid; gap:4px; min-width:0; }
 .payment-detail-grid dt { color:#859085; font-size:8px; }
 .payment-detail-grid dd { overflow-wrap:anywhere; color:#445747; font-size:10px; font-weight:650; }
+.payment-detail-grid dd:has(.detail-staff-flag) { display:grid; gap:4px; }
+.payment-detail-grid dd small { color:#89948a; font-size:8px; font-weight:500; }
+.detail-staff-flag { display:inline-flex; align-items:center; width:max-content; gap:4px; border-radius:4px; padding:3px 5px; color:#416c49; background:#e5f1e4; font-size:8px; font-weight:750; }
 .detail-bank { display:grid; gap:4px; margin-top:12px; border-radius:8px; padding:11px; background:#f2f6ef; }
 .detail-bank span,.detail-bank small { color:#7c897d; font-size:8px; }
 .detail-bank strong { color:#3e5541; font-size:10px; }
 .payment-evidence { display:grid; gap:6px; margin-top:13px; }
-.payment-evidence figcaption { color:#607261; font-size:9px; font-weight:700; }
+.payment-evidence figcaption { display:grid; gap:3px; color:#607261; font-size:9px; font-weight:700; }
+.payment-evidence figcaption small { color:#8a958b; font-size:8px; font-weight:500; }
 .payment-evidence img { max-width:100%; max-height:280px; justify-self:start; border-radius:7px; object-fit:contain; }
 .payment-detail-dialog > footer { display:flex; justify-content:flex-end; margin-top:15px; }
-.payment-detail-dialog > footer button { min-height:33px; border:1px solid #dfe6dc; border-radius:6px; padding:0 12px; color:#526453; background:#fff; font-size:9px; font-weight:650; }
+.detail-close-action { min-height:34px; border:1px solid #dfe6dc; border-radius:7px; padding:0 14px; color:#526453; background:#fff; font-size:9px; font-weight:650; }
+.detail-close-action:hover { border-color:#b9cfb8; color:#315638; background:#f4f8f2; }
 button:focus-visible,select:focus-visible,input:focus-visible { outline:3px solid #9abb98; outline-offset:2px; }
 @media (max-width:900px) { .history-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); } .insight-grid { grid-template-columns:minmax(0,1.15fr) minmax(240px,.85fr); } }
 @media (max-width:680px) {
@@ -331,6 +362,9 @@ button:focus-visible,select:focus-visible,input:focus-visible { outline:3px soli
   .history-pagination > div { width:100%; justify-content:space-between; }
   .payment-detail-backdrop { align-items:end; padding:0; }
   .payment-detail-dialog { width:100%; max-height:94vh; border-radius:15px 15px 0 0; padding:16px; }
+  .detail-hero { align-items:flex-start; flex-direction:column; }
+  .detail-total { justify-items:start; width:100%; padding-top:9px; border-top:1px solid #dfeade; }
+  .detail-total .history-status { align-self:start; }
 }
 @media (max-width:420px) {
   .history-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
