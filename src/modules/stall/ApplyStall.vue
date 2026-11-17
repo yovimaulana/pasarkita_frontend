@@ -19,6 +19,7 @@ const formError = ref('')
 const selectedType = ref('')
 const minPrice = ref('')
 const maxPrice = ref('')
+const commodityQuery = ref('')
 onMounted(() => {
   stalls.value = db.lapak.map(stall => {
     const owned = db.milik.find(item => item.kode === stall.kode)
@@ -40,6 +41,10 @@ const filteredStalls = computed(() => stalls.value.filter(stall => {
 }))
 const selectedItems = computed(() => [...barang.value, ...otherItems.value])
 const availableTypes = computed(() => [...new Set(stalls.value.map(stall => stall.tipe))])
+const filteredCommodities = computed(() => Object.entries(KOMODITAS).map(([category, items]) => ({
+  category,
+  items: items.filter(item => item.toLocaleLowerCase('id').includes(commodityQuery.value.trim().toLocaleLowerCase('id')))
+})).filter(group => group.items.length))
 const typeLabel = type => TIPE[type] || type
 const pick = stall => { sel.value = stall; sent.value = false; formError.value = '' }
 const toggle = item => {
@@ -156,14 +161,20 @@ const confirmApplication = () => {
             <fieldset :disabled="sel.status !== 'AVAILABLE' || sel.claimed">
               <label class="form-field"><span>Nama lapak / usaha <b>*</b></span><input v-model="nama" type="text" placeholder="Contoh: Warung Berkah" autocomplete="organization" required></label>
               <fieldset class="goods-fieldset">
-                <legend>Barang yang dijual <b>*</b><span>Pilih satu atau lebih</span></legend>
-                <div v-for="(items, category) in KOMODITAS" :key="category" class="goods-category">
-                  <h3>{{ category }}</h3>
-                  <div class="goods-options">
-                    <button v-for="item in items" :key="item" type="button" :class="['goods-chip', { selected: barang.includes(item) }]" :aria-pressed="barang.includes(item)" @click="toggle(item)">
+                <legend>Barang yang dijual <b>*</b><span>{{ selectedItems.length }} dipilih</span></legend>
+                <div class="goods-picker">
+                  <label class="goods-search"><span class="sr-only">Cari barang</span><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"></circle><path d="m13 13 4 4"></path></svg><input v-model="commodityQuery" type="search" placeholder="Cari komoditas..." autocomplete="off"></label>
+                  <div v-if="filteredCommodities.length" class="goods-list" aria-label="Daftar komoditas">
+                    <div v-for="group in filteredCommodities" :key="group.category" class="goods-category">
+                      <h3>{{ group.category }}</h3>
+                      <div class="goods-options">
+                    <button v-for="item in group.items" :key="item" type="button" :class="['goods-chip', { selected: barang.includes(item) }]" :aria-pressed="barang.includes(item)" @click="toggle(item)">
                       <span class="chip-check" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="m2 6 2.5 2.5L10 3"></path></svg></span>{{ item }}
                     </button>
+                      </div>
+                    </div>
                   </div>
+                  <p v-else class="goods-empty">Komoditas tidak ditemukan. Tambahkan melalui kolom “Barang lainnya”.</p>
                 </div>
                 <div v-if="otherItems.length" class="custom-goods">
                   <span v-for="item in otherItems" :key="item" class="custom-good-chip">{{ item }}<button type="button" :aria-label="`Hapus ${item}`" @click="removeOtherItem(item)">×</button></span>
@@ -207,7 +218,7 @@ const confirmApplication = () => {
 .filter-heading h2 { font-size: 1rem; }
 .filter-heading p { margin-top: 3px; color: var(--ink2); font-size: .78rem; }
 .reset-filter { padding: 6px 9px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink2); font-size: .75rem; font-weight: 600; }
-.filter-controls { display: grid; grid-template-columns: minmax(200px, .75fr) minmax(360px, 1.4fr) auto; align-items: end; gap: 17px; }
+.filter-controls { display: grid; grid-template-columns: minmax(200px, .75fr) minmax(360px, 1.4fr) auto; align-items: start; gap: 17px; }
 .filter-field, .price-range-field { min-width: 0; margin: 0; padding: 0; border: 0; }
 .filter-field > span, .price-range-field legend { display: block; margin-bottom: 7px; color: var(--ink); font-size: .77rem; font-weight: 650; }
 .price-range-field legend small { margin-left: 4px; color: var(--ink2); font-size: .7rem; font-weight: 400; }
@@ -219,7 +230,7 @@ const confirmApplication = () => {
 .range-separator { flex: none; color: #96a095; }
 .price-hint { margin-top: 4px; color: var(--ink2); font-size: .68rem; }
 .filter-error { margin-top: 4px; color: var(--bad-ink); font-size: .7rem; }
-.filter-result { display: grid; min-width: 82px; height: 40px; align-content: center; justify-items: end; }
+.filter-result { display: grid; min-width: 82px; height: 40px; align-self: end; align-content: center; justify-items: end; }
 .filter-result strong { color: var(--ink-strong); font: 700 1rem var(--f-d); font-variant-numeric: tabular-nums; }
 .filter-result span { color: var(--ink2); font-size: .68rem; }
 .apply-layout { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(320px, .85fr); align-items: start; gap: 18px; }
@@ -263,6 +274,13 @@ const confirmApplication = () => {
 .goods-fieldset { min-width: 0; margin: 0 0 14px; padding: 0; border: 0; }
 .goods-fieldset > legend { margin-bottom: 9px; }
 .goods-fieldset > legend span { margin-left: 5px; color: var(--ink2); font-size: .69rem; font-weight: 400; }
+.goods-picker { overflow: hidden; border: 1px solid #e1e7df; border-radius: 10px; background: #fbfcfa; }
+.goods-search { display: flex; height: 36px; align-items: center; gap: 7px; padding: 0 10px; border-bottom: 1px solid #e7ece5; background: #fff; }
+.goods-search svg { width: 15px; flex: none; fill: none; stroke: #829083; stroke-linecap: round; stroke-width: 1.4; }
+.goods-search input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--ink-strong); font-size: .72rem; }
+.goods-search input::placeholder { color: #9aa49a; }
+.goods-list { max-height: 214px; overflow-y: auto; padding: 10px; scrollbar-color: #c8d8c6 transparent; scrollbar-width: thin; }
+.goods-empty { padding: 8px 2px; color: var(--ink2); font-size: .7rem; line-height: 1.45; }
 .goods-category + .goods-category { margin-top: 11px; }
 .goods-category h3 { margin-bottom: 6px; color: #829083; font: 600 .68rem var(--f-b); letter-spacing: .02em; }
 .goods-options { display: flex; flex-wrap: wrap; gap: 6px; }
