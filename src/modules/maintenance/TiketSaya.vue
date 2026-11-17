@@ -8,6 +8,7 @@ import Modal from '@/components/Modal.vue'
 const { user } = useAuth()
 const selectedTicket = ref(null)
 const activeFilter = ref('SEMUA')
+const ticketQuery = ref('')
 const commentDrafts = reactive({})
 const filterOptions = [
   { value: 'SEMUA', label: 'Semua tiket' },
@@ -30,6 +31,10 @@ const ticketTimestamp = ticket => {
 }
 const allTickets = computed(() => db.tiket
   .filter(ticket => normalizeName(ticket.pelapor) === normalizeName(user.value?.nama))
+  .filter(ticket => {
+    const query = ticketQuery.value.trim().toLocaleLowerCase('id')
+    return !query || `${ticket.nomorTiket || ticket.id} ${ticket.judul} ${ticket.lok}`.toLocaleLowerCase('id').includes(query)
+  })
   .slice()
   .sort((a, b) => ticketTimestamp(b) - ticketTimestamp(a)))
 const visibleTickets = computed(() => activeFilter.value === 'SEMUA'
@@ -87,7 +92,7 @@ const postComment = (progress, index) => {
     </section>
 
     <section class="tickets-section" aria-label="Daftar laporan kerusakan">
-      <header class="tickets-section-heading"><div><h2>Riwayat laporan</h2><p>Pilih tiket untuk melihat detail progres dan memberikan komentar.</p></div><span class="tickets-count">{{ visibleTickets.length }} tiket</span></header>
+      <header class="tickets-section-heading"><div><h2>Riwayat laporan</h2><p>Pilih tiket untuk melihat detail progres dan memberikan komentar.</p></div><div class="tickets-heading-actions"><label class="ticket-search"><span aria-hidden="true">⌕</span><input v-model="ticketQuery" type="search" placeholder="Cari nomor tiket" aria-label="Cari nomor tiket"></label><span class="tickets-count">{{ visibleTickets.length }} tiket</span></div></header>
       <nav class="ticket-filters" aria-label="Filter tiket berdasarkan status">
         <button v-for="filter in filterOptions" :key="filter.value" type="button" :class="['ticket-filter', { active: activeFilter === filter.value }]" :aria-pressed="activeFilter === filter.value" @click="activeFilter = filter.value">
           {{ filter.label }}<span v-if="filter.value === 'AKTIF' && countActive">{{ countActive }}</span>
@@ -99,7 +104,7 @@ const postComment = (progress, index) => {
           <span :class="['ticket-kind-icon', status(ticket).tone]" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3 21 20H3L12 3Z"></path><path d="M12 9v5m0 3h.01"></path></svg></span>
           <span class="ticket-row-content">
             <span class="ticket-row-title"><strong>{{ ticket.judul }}</strong><span :class="['ticket-state', status(ticket).tone]"><i></i>{{ status(ticket).label }}</span></span>
-            <span class="ticket-row-meta"><span>{{ ticket.kat }}</span><i></i><span>{{ ticket.lok }}</span><i></i><span :class="['urgency-label', urgencyClass(ticket.urgUser)]">{{ ticket.urgUser || 'Sedang' }} urgensi</span></span>
+            <span class="ticket-row-meta"><span class="ticket-number">{{ ticket.nomorTiket || ticket.id }}</span><i></i><span>{{ ticket.kat }}</span><i></i><span>{{ ticket.lok }}</span><i></i><span :class="['urgency-label', urgencyClass(ticket.urgUser)]">{{ ticket.urgUser || 'Sedang' }} urgensi</span></span>
             <span class="ticket-row-latest"><span class="latest-mark" aria-hidden="true">↳</span>{{ latestUpdate(ticket)?.txt || status(ticket).caption }}</span>
           </span>
           <span class="ticket-row-trailing"><span v-if="ticket.foto" class="attachment-count" aria-label="Ada foto bukti"><svg viewBox="0 0 20 20"><rect x="3" y="4" width="14" height="12" rx="2"></rect><circle cx="7" cy="8" r="1.3"></circle><path d="m4 14 4-4 3 3 2-2 3 3"></path></svg></span><span class="ticket-updates">{{ ticket.progres?.length || 0 }} {{ ticket.progres?.length === 1 ? 'pembaruan' : 'pembaruan' }}</span><span class="row-chevron" aria-hidden="true">→</span></span>
@@ -179,6 +184,11 @@ const postComment = (progress, index) => {
 .tickets-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 17px 19px 13px; }
 .tickets-section-heading h2 { font-size: 1.05rem; }
 .tickets-section-heading p { margin-top: 3px; color: var(--ink2); font-size: .7rem; }
+.tickets-heading-actions { display: flex; align-items: center; gap: 9px; }
+.ticket-search { display: flex; width: min(210px, 28vw); align-items: center; gap: 6px; padding: 0 9px; border: 1px solid var(--ticket-line); border-radius: 7px; color: #7d8b7d; background: #fff; }
+.ticket-search > span { font-size: 1.1rem; }
+.ticket-search input { width: 100%; min-width: 0; border: 0; outline: 0; padding: 8px 0; background: transparent; color: var(--ink); font: inherit; font-size: .68rem; }
+.ticket-search input::placeholder { color: #9aa49a; }
 .tickets-count { flex: none; padding: 5px 8px; border: 1px solid var(--ticket-line); border-radius: 999px; background: var(--paper); color: var(--ink2); font-size: .64rem; }
 .ticket-filters { display: flex; gap: 17px; overflow-x: auto; padding: 0 19px; border-bottom: 1px solid var(--ticket-line); scrollbar-width: none; }
 .ticket-filters::-webkit-scrollbar { display: none; }
@@ -206,6 +216,7 @@ const postComment = (progress, index) => {
 .ticket-state.merged { border-color: #e1e5df; background: #f2f4f0; color: #69756a; }
 .ticket-row-meta { display: flex; align-items: center; gap: 6px; overflow: hidden; color: var(--ink2); font-size: .64rem; white-space: nowrap; }
 .ticket-row-meta > i { width: 3px; height: 3px; flex: none; border-radius: 50%; background: #a7b0a5; }
+.ticket-number { color: var(--daun-dark); font-weight: 700; letter-spacing: .02em; }
 .urgency-label { font-weight: 600; }
 .urgency-label.low { color: #426d47; }
 .urgency-label.medium { color: #785c1c; }
@@ -316,6 +327,8 @@ const postComment = (progress, index) => {
   .tickets-heading h1 { font-size: 2rem; }
   .tickets-heading > div > p:last-child { font-size: .78rem; }
   .tickets-section-heading { padding-inline: 13px; }
+  .tickets-heading-actions { align-items: stretch; flex-direction: column-reverse; }
+  .ticket-search { width: 100%; box-sizing: border-box; }
   .ticket-filters { gap: 13px; padding-inline: 13px; }
   .ticket-row { align-items: flex-start; gap: 8px; padding: 13px; }
   .ticket-kind-icon { width: 32px; height: 32px; }

@@ -6,6 +6,7 @@ import { stalls } from '@/services/mock'
 import { useAuth } from '@/composables/useAuth'
 import { toast } from '@/composables/useToast'
 import StallMap from '@/components/StallMap.vue'
+import Modal from '@/components/Modal.vue'
 
 const { user } = useAuth()
 const router = useRouter()
@@ -17,6 +18,9 @@ const photoInput = ref(null)
 const selectedMapStall = ref(null)
 const isDragging = ref(false)
 const submitting = ref(false)
+const confirmOpen = ref(false)
+const successTicket = ref(null)
+const copiedTicket = ref(false)
 const maxPhotoSize = 8 * 1024 * 1024
 const categories = ['Saluran Air', 'Kelistrikan', 'Atap & Bangunan', 'Sanitasi', 'Lainnya']
 const locations = ['Blok A', 'Blok B', 'Blok C', 'Area parkir', 'Toilet umum', 'Pintu utama', 'Lainnya']
@@ -94,10 +98,21 @@ const submit = () => {
     document.querySelector('.report-error')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
     return
   }
+  confirmOpen.value = true
+}
+const ticketNumber = () => {
+  const date = new Date().toISOString().slice(0, 10).replace(/-/g, '')
+  const sequence = String(db.tiket.length + 1).padStart(4, '0')
+  return `TKT-${date}-${sequence}`
+}
+const confirmSubmit = () => {
+  if (submitting.value) return
   submitting.value = true
   const ticketId = `t${Date.now()}`
+  const nomorTiket = ticketNumber()
   db.tiket.push({
     id: ticketId,
+    nomorTiket,
     judul: form.description.trim().slice(0, 40),
     kat: reportCategory.value,
     urgUser: form.urgency,
@@ -112,7 +127,23 @@ const submit = () => {
     progres: [],
     komentar: []
   })
-  toast('Laporan berhasil dikirim dan sedang menunggu verifikasi UPT Pasar.')
+  submitting.value = false
+  confirmOpen.value = false
+  copiedTicket.value = false
+  successTicket.value = nomorTiket
+}
+const copyTicketNumber = async () => {
+  if (!successTicket.value) return
+  try {
+    await navigator.clipboard.writeText(successTicket.value)
+    copiedTicket.value = true
+    toast('Nomor tiket berhasil disalin.')
+  } catch {
+    toast('Nomor tiket tidak dapat disalin otomatis. Silakan salin secara manual.', 'err')
+  }
+}
+const closeSuccess = () => {
+  successTicket.value = null
   router.push('/tiket-saya')
 }
 </script>
@@ -189,6 +220,28 @@ const submit = () => {
       </aside>
     </div>
   </div>
+  <Modal :open="confirmOpen" title="Konfirmasi laporan" @close="confirmOpen = false">
+    <article class="report-confirmation">
+      <div class="confirmation-heading"><span class="confirmation-icon" aria-hidden="true">?</span><div><h2>Periksa kembali laporan</h2><p>Pastikan detail berikut sudah sesuai sebelum dikirim ke UPT Pasar.</p></div></div>
+      <dl class="confirmation-details">
+        <div><dt>Kategori</dt><dd>{{ reportCategory }}</dd></div>
+        <div><dt>Lokasi</dt><dd>{{ locationLabel }}</dd></div>
+        <div><dt>Urgensi</dt><dd>{{ form.urgency }}</dd></div>
+        <div class="full-detail"><dt>Deskripsi</dt><dd>{{ form.description.trim() }}</dd></div>
+        <div><dt>Lampiran</dt><dd>{{ photo?.name || 'Tidak ada' }}</dd></div>
+      </dl>
+      <footer class="confirmation-actions"><button type="button" class="confirm-secondary" @click="confirmOpen = false">Kembali edit</button><button type="button" class="btn alt" :disabled="submitting" @click="confirmSubmit">{{ submitting ? 'Mengirim…' : 'Ya, kirim laporan' }} <span aria-hidden="true">→</span></button></footer>
+    </article>
+  </Modal>
+  <Modal :open="!!successTicket" title="Laporan berhasil dikirim" @close="closeSuccess">
+    <article class="report-success">
+      <div class="success-icon" aria-hidden="true">✓</div>
+      <h2>Laporan Anda sudah diterima</h2>
+      <p>UPT Pasar akan memverifikasi laporan Anda. Simpan nomor tiket ini untuk memantau dan mencari laporan di kemudian hari.</p>
+      <div class="ticket-number-card"><span>Nomor tiket</span><strong>{{ successTicket }}</strong><button type="button" @click="copyTicketNumber">{{ copiedTicket ? 'Tersalin' : 'Salin nomor' }}</button></div>
+      <button type="button" class="btn alt success-view-button" @click="closeSuccess">Lihat tiket saya <span aria-hidden="true">→</span></button>
+    </article>
+  </Modal>
 </template>
 
 <style scoped>
@@ -290,6 +343,27 @@ const submit = () => {
 .submit-report { min-height: 38px; flex: none; padding: 7px 11px; font-size: .7rem; }
 .submit-report span { margin-left: 4px; }
 .submit-report:disabled { opacity: .6; cursor: wait; }
+.report-confirmation, .report-success { display: grid; gap: 16px; }
+.confirmation-heading { display: flex; align-items: flex-start; gap: 10px; }
+.confirmation-icon, .success-icon { display: grid; width: 34px; height: 34px; flex: none; place-items: center; border-radius: 10px; background: #edf5eb; color: var(--daun-dark); font-weight: 800; }
+.confirmation-heading h2, .report-success h2 { color: var(--ink-strong); font-size: 1.05rem; }
+.confirmation-heading p, .report-success > p { margin-top: 4px; color: var(--ink2); font-size: .73rem; line-height: 1.5; }
+.confirmation-details { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0; }
+.confirmation-details > div { display: grid; gap: 3px; padding: 9px 10px; border: 1px solid #e4ebe2; border-radius: 8px; background: #fafcf9; }
+.confirmation-details .full-detail { grid-column: 1 / -1; }
+.confirmation-details dt { color: var(--ink2); font-size: .63rem; }
+.confirmation-details dd { margin: 0; color: var(--ink-strong); font-size: .74rem; font-weight: 650; overflow-wrap: anywhere; }
+.confirmation-details .full-detail dd { font-weight: 500; line-height: 1.45; }
+.confirmation-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.confirm-secondary { border: 1px solid var(--report-line); border-radius: 8px; padding: 8px 11px; background: #fff; color: var(--ink2); font-size: .7rem; font-weight: 650; }
+.report-success { justify-items: center; text-align: center; }
+.success-icon { width: 48px; height: 48px; border-radius: 50%; background: #e6f3e5; color: #39744f; font-size: 1.35rem; }
+.report-success > p { max-width: 42ch; margin-top: -7px; }
+.ticket-number-card { display: grid; width: min(320px, 100%); gap: 6px; padding: 13px; border: 1px solid #cfe0cc; border-radius: 10px; background: #f5faf4; }
+.ticket-number-card span { color: var(--ink2); font-size: .65rem; }
+.ticket-number-card strong { color: var(--daun-dark); font: 800 1.15rem var(--f-d); letter-spacing: .04em; }
+.ticket-number-card button { justify-self: center; border: 0; background: transparent; color: var(--daun-dark); font-size: .68rem; font-weight: 700; }
+.success-view-button { width: 100%; }
 .report-sidebar { position: sticky; top: 16px; display: grid; gap: 11px; }
 .report-guide-card, .report-flow-card { padding: 16px; border: 1px solid var(--report-line); border-radius: 14px; background: #fff; }
 .guide-icon { display: grid; width: 34px; height: 34px; place-items: center; margin-bottom: 13px; border: 1px solid #efe3c1; border-radius: 10px; background: #fff9e9; }
