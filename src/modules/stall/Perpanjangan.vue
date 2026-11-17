@@ -4,6 +4,7 @@ import { db } from '@/services/store'
 import { KOMODITAS, rupiah } from '@/services/mock'
 import StallMap from '@/components/StallMap.vue'
 import { useAuth } from '@/composables/useAuth'
+import Modal from '@/components/Modal.vue'
 
 const { user } = useAuth()
 const selectedId = ref(null)
@@ -12,6 +13,8 @@ const customGoods = ref([])
 const customInput = ref('')
 const formError = ref('')
 const submitted = ref(false)
+const confirmationOpen = ref(false)
+const commodityQuery = ref('')
 const normalizedName = name => (name || '').replace(/\s*\([^)]*\)$/, '').trim().toLocaleLowerCase('id')
 const toDateKey = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 const today = new Date()
@@ -26,12 +29,26 @@ const ownedStalls = computed(() => db.milik.filter(stall => stall.pemilik
 }))
 const selectedStall = computed(() => ownedStalls.value.find(stall => stall.id === selectedId.value) || null)
 const selectedMasterStall = computed(() => selectedStall.value && db.lapak.find(stall => stall.kode === selectedStall.value.kode))
+const renewalInProgress = computed(() => selectedStall.value
+  ? db.pengajuan.some(application =>
+    application.tipe === 'perpanjang' &&
+    application.kode === selectedStall.value.kode &&
+    application.status === 'MENUNGGU' &&
+    normalizedName(application.pemohon) === normalizedName(user.value?.nama)
+  )
+  : false)
 const mapStalls = computed(() => db.lapak.map(stall => {
   const owner = ownedStalls.value.find(item => item.kode === stall.kode)
   return owner ? { ...stall, status: 'BOOKED', nama: owner.nama, barang: selectedStall.value?.id === owner.id ? selectedGoods.value : owner.barang } : stall
 }))
 const rentedInMap = computed(() => mapStalls.value.filter(stall => ownedStalls.value.some(owner => owner.kode === stall.kode)))
 const allItems = computed(() => [...selectedGoods.value, ...customGoods.value])
+const filteredCommodities = computed(() => Object.entries(KOMODITAS)
+  .map(([category, items]) => ({
+    category,
+    items: items.filter(item => item.toLocaleLowerCase('id').includes(commodityQuery.value.trim().toLocaleLowerCase('id')))
+  }))
+  .filter(group => group.items.length))
 const daysLeft = stall => Math.ceil((new Date(`${stall.akhir}T00:00:00`) - today) / 864e5)
 const renewalDate = stall => stall.akhir >= todayKey ? stall.akhir : todayKey
 const formatDate = date => new Date(`${date}T00:00:00`).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })
@@ -51,6 +68,7 @@ const selectStall = stall => {
   selectedGoods.value = [...owned.barang]
   customGoods.value = []
   customInput.value = ''
+  commodityQuery.value = ''
   formError.value = ''
   submitted.value = false
 }
@@ -78,8 +96,19 @@ const handleMapSelect = stall => {
 }
 const submitRenewal = () => {
   if (!selectedStall.value) return
+  if (renewalInProgress.value) {
+    formError.value = 'Perpanjangan untuk lapak ini sedang menunggu verifikasi UPT Pasar.'
+    return
+  }
   if (!allItems.value.length) {
     formError.value = 'Pilih setidaknya satu barang dagangan untuk dilanjutkan.'
+    return
+  }
+  confirmationOpen.value = true
+}
+const confirmRenewal = () => {
+  if (!selectedStall.value || renewalInProgress.value) {
+    confirmationOpen.value = false
     return
   }
   db.pengajuan.push({
@@ -93,6 +122,7 @@ const submitRenewal = () => {
   if (selectedMasterStall.value) selectedMasterStall.value.barang = [...allItems.value]
   submitted.value = true
   formError.value = ''
+  confirmationOpen.value = false
 }
 </script>
 
@@ -157,14 +187,21 @@ const submitRenewal = () => {
         <template v-else-if="selectedStall">
           <header class="form-panel-heading"><p class="form-step">LANGKAH 2</p><h2>Form perpanjangan</h2><p>Lapak dipilih dan tanggal perpanjangan terisi otomatis.</p></header>
           <form class="renewal-form" @submit.prevent="submitRenewal">
+            <div v-if="renewalInProgress" class="renewal-pending-notice" role="status"><span aria-hidden="true">!</span><div><strong>Perpanjangan sedang diverifikasi</strong><p>Anda sudah mengajukan perpanjangan untuk lapak ini. Tunggu keputusan UPT Pasar sebelum mengajukan kembali.</p><router-link to="/riwayat-perpanjangan">Lihat riwayat perpanjangan <span aria-hidden="true">→</span></router-link></div></div>
             <label class="renewal-field"><span>Lapak yang diajukan</span><span class="readonly-field stall-readonly"><span class="readonly-code">{{ selectedStall.kode }}</span><span>{{ selectedStall.nama }}</span><svg viewBox="0 0 20 20" aria-label="Tidak dapat diubah"><rect x="4" y="8" width="12" height="9" rx="2"></rect><path d="M7 8V6a3 3 0 0 1 6 0v2"></path></svg></span></label>
             <label class="renewal-field"><span>Tanggal perpanjangan</span><span class="readonly-field date-readonly"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4.5" width="14" height="12" rx="2"></rect><path d="M6.5 3v3m7-3v3M3 8h14"></path></svg>{{ formatDate(renewalDate(selectedStall)) }}<span class="auto-tag">OTOMATIS</span></span><small v-if="daysLeft(selectedStall) >= 0">Pengajuan sebelum masa sewa berakhir mengikuti tanggal akhir sewa.</small><small v-else class="overdue-help">Masa sewa telah berakhir. Tanggal perpanjangan mengikuti hari ini.</small></label>
 
             <fieldset class="renewal-goods-fieldset">
               <legend>Barang yang dijual <b>*</b><span>Perbarui daftar barang dagangan lapak ini.</span></legend>
-              <div v-for="(goods, category) in KOMODITAS" :key="category" class="goods-category">
-                <h3>{{ category }}</h3>
-                <div class="goods-options"><button v-for="good in goods" :key="good" type="button" :class="['goods-chip', { selected: selectedGoods.includes(good) }]" :aria-pressed="selectedGoods.includes(good)" @click="toggleGood(good)"><span class="chip-check" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="m2 6 2.5 2.5L10 3"></path></svg></span>{{ good }}</button></div>
+              <div class="goods-picker">
+                <label class="goods-search"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"></circle><path d="m13 13 4 4"></path></svg><input v-model="commodityQuery" type="search" placeholder="Cari komoditas..." autocomplete="off"></label>
+                <div v-if="filteredCommodities.length" class="goods-list" aria-label="Daftar komoditas">
+                  <div v-for="group in filteredCommodities" :key="group.category" class="goods-category">
+                    <h3>{{ group.category }}</h3>
+                    <div class="goods-options"><button v-for="good in group.items" :key="good" type="button" :class="['goods-chip', { selected: selectedGoods.includes(good) }]" :aria-pressed="selectedGoods.includes(good)" @click="toggleGood(good)"><span class="chip-check" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="m2 6 2.5 2.5L10 3"></path></svg></span>{{ good }}</button></div>
+                  </div>
+                </div>
+                <p v-else class="goods-empty">Komoditas tidak ditemukan. Tambahkan melalui kolom “Komoditas lainnya”.</p>
               </div>
               <div v-if="customGoods.length" class="custom-goods"><span v-for="good in customGoods" :key="good" class="custom-good-chip">{{ good }}<button type="button" :aria-label="`Hapus ${good}`" @click="removeCustomGood(good)">×</button></span></div>
             </fieldset>
@@ -172,7 +209,7 @@ const submitRenewal = () => {
             <label class="renewal-field custom-field"><span>Komoditas lainnya</span><span class="custom-input-row"><input v-model="customInput" type="text" placeholder="Tambah barang yang belum tersedia" @keydown.enter.prevent="addCustomGood"><button class="add-good-button" type="button" :disabled="!customInput.trim()" @click="addCustomGood">Tambah</button></span></label>
             <div v-if="allItems.length" class="selected-goods-summary"><span>Barang terpilih</span><strong>{{ allItems.length }} jenis</strong><div><span v-for="good in allItems" :key="good">{{ good }}</span></div></div>
             <p v-if="formError" class="form-error" role="alert">{{ formError }}</p>
-            <button class="btn alt submit-renewal" type="submit">Ajukan perpanjangan <span aria-hidden="true">→</span></button>
+            <button class="btn alt submit-renewal" type="submit" :disabled="renewalInProgress">Ajukan perpanjangan <span aria-hidden="true">→</span></button>
             <p class="form-note"><span aria-hidden="true">i</span> Pengajuan Anda akan ditinjau oleh Petugas/UPT Pasar.</p>
           </form>
         </template>
@@ -184,6 +221,20 @@ const submitRenewal = () => {
       </aside>
     </div>
     <p class="renewal-footnote"><span aria-hidden="true">i</span> Perpanjangan dapat diajukan sebelum atau sesudah masa sewa berakhir. Tanggal pengajuan akan disesuaikan secara otomatis.</p>
+    <Modal :open="confirmationOpen" title="Konfirmasi perpanjangan" @close="confirmationOpen = false">
+      <div v-if="selectedStall" class="renewal-confirmation">
+        <p>Periksa kembali data sebelum mengirim pengajuan perpanjangan ke UPT Pasar.</p>
+        <dl class="confirmation-details">
+          <div><dt>Lapak</dt><dd>{{ selectedStall.kode }} · {{ selectedStall.nama }}</dd></div>
+          <div><dt>Lokasi</dt><dd>{{ selectedStall.lokasi || `Blok ${selectedStall.kode.split('-')[0]}` }}</dd></div>
+          <div><dt>Tanggal perpanjangan</dt><dd>{{ formatDate(renewalDate(selectedStall)) }}</dd></div>
+          <div><dt>Harga sewa 6 bulan</dt><dd>{{ rupiah(selectedStall.harga) }}</dd></div>
+          <div class="confirmation-goods"><dt>Barang dagangan</dt><dd>{{ allItems.join(', ') }}</dd></div>
+        </dl>
+        <p class="confirmation-note"><span aria-hidden="true">i</span> Setelah dikirim, pengajuan tidak dapat diajukan ulang selama masih dalam proses verifikasi.</p>
+        <div class="confirmation-actions"><button type="button" class="btn ghost" @click="confirmationOpen = false">Periksa lagi</button><button type="button" class="btn alt" @click="confirmRenewal">Ya, ajukan perpanjangan</button></div>
+      </div>
+    </Modal>
   </div>
 </template>
 
@@ -251,6 +302,11 @@ const submitRenewal = () => {
 .form-panel-heading h2 { margin-top: 5px; font-size: 1.22rem; letter-spacing: -.025em; }
 .form-panel-heading > p:last-child { margin-top: 4px; color: var(--ink2); font-size: .72rem; }
 .renewal-form { display: grid; gap: 14px; }
+.renewal-pending-notice { display: flex; gap: 9px; padding: 11px; border: 1px solid #ead9b5; border-radius: 9px; background: #fff8e8; color: #765d2b; }
+.renewal-pending-notice > span { display: grid; width: 21px; height: 21px; flex: none; place-items: center; border-radius: 50%; background: #e8c66f; color: #fff; font-weight: 800; }
+.renewal-pending-notice strong { font-size: .75rem; }
+.renewal-pending-notice p { margin-top: 3px; font-size: .68rem; line-height: 1.45; }
+.renewal-pending-notice a { display: inline-block; margin-top: 6px; color: #5f773e; font-size: .68rem; font-weight: 700; }
 .renewal-field { display: grid; min-width: 0; gap: 6px; }
 .renewal-field > span:first-child, .renewal-goods-fieldset legend { color: var(--ink); font-size: .75rem; font-weight: 650; }
 .readonly-field { display: flex; min-height: 40px; align-items: center; gap: 8px; padding: 7px 10px; border: 1px solid #e2e8e0; border-radius: 9px; background: #f7f9f6; color: #4c594d; font-size: .75rem; }
@@ -266,6 +322,15 @@ const submitRenewal = () => {
 .renewal-goods-fieldset legend { width: 100%; margin-bottom: 1px; }
 .renewal-goods-fieldset legend b { color: var(--cabai); }
 .renewal-goods-fieldset legend span { display: block; margin-top: 3px; color: var(--ink2); font-size: .67rem; font-weight: 400; }
+.goods-picker { overflow: hidden; border: 1px solid #e3e9e1; border-radius: 9px; background: #fafcf9; }
+.goods-search { display: flex; height: 36px; align-items: center; gap: 7px; padding: 0 10px; border-bottom: 1px solid #e7ece5; background: #fff; }
+.goods-search svg { width: 15px; flex: none; fill: none; stroke: #829083; stroke-linecap: round; stroke-width: 1.4; }
+.goods-search input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--ink-strong); font-size: .72rem; }
+.goods-search input::placeholder { color: #9aa49a; }
+.goods-list { max-height: 205px; overflow-y: auto; padding: 9px; scrollbar-color: #d7dfd5 transparent; }
+.goods-list .goods-category + .goods-category { margin-top: 10px; }
+.goods-list .goods-category h3 { margin-bottom: 6px; }
+.goods-empty { padding: 14px 10px; color: var(--ink2); font-size: .7rem; line-height: 1.45; }
 .goods-category + .goods-category { margin-top: 3px; }
 .goods-category h3 { margin-bottom: 6px; color: #859186; font: 600 .65rem var(--f-b); }
 .goods-options { display: flex; flex-wrap: wrap; gap: 5px; }
@@ -290,7 +355,19 @@ const submitRenewal = () => {
 .selected-goods-summary > div span { padding: 3px 6px; border-radius: 999px; background: #edf3ea; color: #536653; font-size: .62rem; }
 .form-error { margin: -5px 0 0; color: var(--bad-ink); font-size: .72rem; }
 .submit-renewal { width: 100%; min-height: 41px; justify-content: center; font-size: .75rem; }
+.submit-renewal:disabled { opacity: .5; cursor: not-allowed; }
 .submit-renewal span, .success-history-link span { margin-left: 3px; }
+.renewal-confirmation { display: grid; gap: 16px; }
+.renewal-confirmation > p { color: var(--ink2); font-size: .78rem; line-height: 1.5; }
+.confirmation-details { display: grid; gap: 0; margin: 0; border: 1px solid #e3e9e1; border-radius: 9px; overflow: hidden; }
+.confirmation-details > div { display: grid; grid-template-columns: 145px 1fr; gap: 12px; padding: 10px 12px; background: #fafcf9; }
+.confirmation-details > div + div { border-top: 1px solid #e8ede6; }
+.confirmation-details dt { color: #7d897e; font-size: .69rem; }
+.confirmation-details dd { margin: 0; color: var(--ink-strong); font-size: .75rem; font-weight: 650; overflow-wrap: anywhere; }
+.confirmation-note { display: flex; gap: 7px; padding: 9px 10px; border-radius: 8px; background: #f1f6ef; color: #587258 !important; font-size: .7rem !important; }
+.confirmation-note > span { font-weight: 800; }
+.confirmation-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.confirmation-actions .btn { min-height: 39px; padding: 8px 12px; font-size: .72rem; }
 .form-note { display: flex; align-items: flex-start; gap: 6px; margin-top: -6px; color: #889388; font-size: .66rem; }
 .form-note > span { display: grid; width: 14px; height: 14px; flex: none; place-items: center; border: 1px solid #d3ddd0; border-radius: 50%; color: #738373; font-size: .55rem; font-weight: 700; }
 .renewal-empty-state { display: flex; min-height: 390px; flex-direction: column; align-items: flex-start; justify-content: center; padding: 5px; }
