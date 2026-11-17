@@ -5,12 +5,18 @@ import { NAV } from '@/router/nav'
 import { useAuth } from '@/composables/useAuth'
 const { user, logout } = useAuth(), router = useRouter(), route = useRoute()
 const menuOpen = ref(false)
-const items = computed(() => NAV.filter(n => n.roles.includes('*') || (user.value?.status === 'VERIFIED' && n.roles.includes(user.value.role))))
+const items = computed(() => {
+  const links = NAV.filter(n => n.roles.includes('*') || (user.value?.status === 'VERIFIED' && n.roles.includes(user.value.role)))
+  if (user.value?.status === 'PENDING') {
+    links.push({ to: '/status-verifikasi', label: 'Akun', roles: ['PENDING'], pending: true })
+  }
+  return links
+})
 const groups = computed(() => {
   const grouped = new Map()
   for (const item of items.value) {
-    const section = item.roles.includes('*') ? 'Jelajahi'
-      : item.to === '/akun' ? 'Akun'
+    const section = item.pending || item.to === '/akun' ? 'Akun'
+      : item.roles.includes('*') ? 'Jelajahi'
       : ['/menunggu-pembayaran', '/riwayat-pembayaran'].includes(item.to) ? 'Retribusi'
         : ['/komoditas', '/harga-harian', '/riwayat-harga', '/pengumuman'].includes(item.to) ? 'Informasi pasar'
           : ['/dashboard-kerusakan', '/clustering-tiket', '/lapor-kerusakan', '/tiket-saya'].includes(item.to) ? 'Fasilitas pasar'
@@ -40,7 +46,9 @@ watch(() => route.fullPath, () => { menuOpen.value = false })
         <section v-for="group in groups" :key="group.label" class="nav-group">
           <h2 class="nav-group-title">{{ group.label }}</h2>
           <router-link v-for="n in group.links" :key="n.to" :to="n.to" class="nav-link">
-            <span class="nav-dot" aria-hidden="true"></span>{{ n.label }}
+            <span class="nav-dot" aria-hidden="true"></span>
+            <span v-if="n.pending" class="nav-link-copy"><span>{{ n.label }}</span><small>Menunggu verifikasi UPT</small></span>
+            <span v-else>{{ n.label }}</span>
           </router-link>
         </section>
       </div>
@@ -60,7 +68,9 @@ watch(() => route.fullPath, () => { menuOpen.value = false })
           <section v-for="group in groups" :key="group.label" class="nav-group">
             <h2 class="nav-group-title">{{ group.label }}</h2>
             <router-link v-for="n in group.links" :key="n.to" :to="n.to" class="nav-link">
-              <span class="nav-dot" aria-hidden="true"></span>{{ n.label }}
+              <span class="nav-dot" aria-hidden="true"></span>
+              <span v-if="n.pending" class="nav-link-copy"><span>{{ n.label }}</span><small>Menunggu verifikasi UPT</small></span>
+              <span v-else>{{ n.label }}</span>
             </router-link>
           </section>
           <div v-if="user" class="mobile-account"><b>{{ user.nama }}</b><span>{{ user.role }}</span><button class="logout-button" type="button" @click="out">Keluar dari akun</button></div>
