@@ -116,6 +116,28 @@ const fine = invoice => paymentFine(invoice, clock.value)
 const total = invoice => paymentTotal(invoice, clock.value)
 const period = invoice => invoice.tipe === 'layanan' ? paymentWindow(invoice) : invoice.periode || '6 bulan'
 const dueLabel = invoice => lateDays(invoice) ? 'Terlambat ' + lateDays(invoice) + ' hari' : 'Jatuh tempo ' + formatDate(invoice.batasPembayaran)
+const normalizePhone = phone => {
+  const digits = String(phone || '').replace(/\D/g, '')
+  return digits ? (digits.startsWith('0') ? `62${digits.slice(1)}` : digits) : ''
+}
+const invoicePhone = invoice => normalizePhone(db.registrasi.find(registration => registration.nama === invoice?.pemohon)?.wa)
+const overdueReminderUrl = invoice => {
+  if (!invoice || lateDays(invoice) <= 0) return ''
+  const phone = invoicePhone(invoice)
+  if (!phone) return ''
+  const message = [
+    '*REMINDER PEMBAYARAN PASARKITA*',
+    '',
+    `Halo ${invoice.pemohon || 'Bapak/Ibu'},`,
+    `Tagihan ${paymentKind(invoice)} dengan invoice ${invoice.id} telah terlambat ${lateDays(invoice)} hari.`,
+    `Batas pembayaran: ${formatDate(invoice.batasPembayaran)}`,
+    `Total tagihan saat ini: ${rupiah(total(invoice))} (termasuk denda ${rupiah(fine(invoice))}).`,
+    '',
+    'Mohon segera melakukan pembayaran agar tagihan tidak semakin bertambah atau menjadi kedaluwarsa.',
+    'Jika sudah membayar, abaikan pesan ini atau kirimkan bukti pembayaran kepada petugas UPT PasarKita.'
+  ].join('\n')
+  return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`
+}
 const offlineInvoice = computed(() => db.retribusiTagihan.find(invoice => invoice.id === offlineInvoiceId.value && invoice.status === 'MENUNGGU') || null)
 const offlinePaymentTimestamp = computed(() => {
   if (!offlinePaymentDate.value) return clock.value
@@ -256,8 +278,13 @@ const saveOfflinePayment = () => {
     invoiceId: invoice.id,
     kode: invoice.kode,
     pemohon: invoice.pemohon,
+    jenis: invoice.jenis,
+    metodePembayaran: invoice.metodePembayaran,
+    totalDibayar: invoice.totalDibayar,
+    dibayarPada: invoice.dibayarPada,
     dicatatOleh: invoice.dicatatOleh,
-    dicatatPada: invoice.dicatatPada
+    dicatatPada: invoice.dicatatPada,
+    phone: db.registrasi.find(registration => registration.nama === invoice.pemohon)?.wa || ''
   }
   closeOfflineForm()
   toast('Pembayaran offline berhasil dicatat beserta bukti dan petugas pencatat.')
@@ -272,6 +299,52 @@ const confirmSaveOfflinePayment = () => {
 }
 const cancelSaveOfflinePayment = () => {
   confirmationOpen.value = false
+}
+const receiptMessage = computed(() => {
+  const payment = lastRecordedPayment.value
+  if (!payment) return ''
+  return [
+    '*BUKTI PEMBAYARAN PASARKITA*',
+    '',
+    `Invoice: ${payment.invoiceId}`,
+    `Pedagang: ${payment.pemohon || '—'}`,
+    `Lapak: ${payment.kode || 'Retribusi pasar'}`,
+    `Jenis: ${payment.jenis || 'Pembayaran retribusi'}`,
+    `Metode: ${payment.metodePembayaran || 'Pembayaran offline'}`,
+    `Total dibayar: ${rupiah(payment.totalDibayar || 0)}`,
+    `Tanggal pembayaran: ${formatDate(payment.dibayarPada)}`,
+    `Dicatat oleh: ${payment.dicatatOleh}`,
+    `Waktu pencatatan: ${formatDate(payment.dicatatPada)}`,
+    '',
+    'Pembayaran telah berhasil dicatat oleh petugas UPT PasarKita.'
+  ].join('\n')
+})
+const whatsappReceiptUrl = computed(() => {
+  const payment = lastRecordedPayment.value
+  const phone = normalizePhone(payment?.phone)
+  return phone && receiptMessage.value ? `https://wa.me/${phone}?text=${encodeURIComponent(receiptMessage.value)}` : ''
+})
+const receiptSvg = payment => `<svg xmlns="http://www.w3.org/2000/svg" width="900" height="620" viewBox="0 0 900 620"><rect width="900" height="620" fill="#f4f8f2"/><rect x="45" y="40" width="810" height="540" rx="22" fill="#fff" stroke="#d8e6d6" stroke-width="2"/><text x="85" y="105" fill="#5c8960" font-family="Arial" font-size="20" font-weight="700">PASARKITA · BUKTI PEMBAYARAN</text><text x="85" y="145" fill="#304834" font-family="Arial" font-size="32" font-weight="700">Pembayaran berhasil</text><text x="85" y="180" fill="#829083" font-family="Arial" font-size="17">Invoice ${payment.invoiceId}</text><line x1="85" y1="215" x2="815" y2="215" stroke="#e4ede2" stroke-width="2"/><text x="85" y="260" fill="#8a958b" font-family="Arial" font-size="15">Pedagang</text><text x="350" y="260" fill="#405342" font-family="Arial" font-size="17" font-weight="700">${payment.pemohon || '—'}</text><text x="85" y="300" fill="#8a958b" font-family="Arial" font-size="15">Lapak</text><text x="350" y="300" fill="#405342" font-family="Arial" font-size="17" font-weight="700">${payment.kode || 'Retribusi pasar'}</text><text x="85" y="340" fill="#8a958b" font-family="Arial" font-size="15">Total dibayar</text><text x="350" y="340" fill="#2f5235" font-family="Arial" font-size="22" font-weight="700">${rupiah(payment.totalDibayar || 0)}</text><text x="85" y="380" fill="#8a958b" font-family="Arial" font-size="15">Metode</text><text x="350" y="380" fill="#405342" font-family="Arial" font-size="17">${payment.metodePembayaran || 'Pembayaran offline'}</text><text x="85" y="420" fill="#8a958b" font-family="Arial" font-size="15">Dicatat oleh</text><text x="350" y="420" fill="#405342" font-family="Arial" font-size="17">${payment.dicatatOleh}</text><text x="85" y="460" fill="#8a958b" font-family="Arial" font-size="15">Tanggal</text><text x="350" y="460" fill="#405342" font-family="Arial" font-size="17">${formatDate(payment.dibayarPada)}</text><text x="85" y="530" fill="#9aa69b" font-family="Arial" font-size="13">Dokumen ini dibuat oleh sistem PasarKita.</text></svg>`
+const downloadReceiptImage = () => {
+  if (!lastRecordedPayment.value) return
+  const blob = new Blob([receiptSvg(lastRecordedPayment.value)], { type: 'image/svg+xml;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `bukti-pembayaran-${lastRecordedPayment.value.invoiceId}.svg`
+  link.click()
+  URL.revokeObjectURL(url)
+}
+const printReceiptPdf = () => {
+  if (!lastRecordedPayment.value) return
+  const html = `<html><head><title>Bukti Pembayaran ${lastRecordedPayment.value.invoiceId}</title><style>@page{size:A4;margin:12mm}body{margin:0}img{width:100%;margin-top:20px}</style></head><body><img src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(receiptSvg(lastRecordedPayment.value))}"><script>window.addEventListener('load',()=>setTimeout(()=>window.print(),250))<\/script></body></html>`
+  const url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.target = '_blank'
+  link.rel = 'noopener noreferrer'
+  link.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
 const syncOfflineQueue = () => {
   if (!offlineQueue.value.length || offlineSyncing.value) return
@@ -321,7 +394,7 @@ onActivated(refreshInvoices)
     </section>
     <div v-if="lastRecordedPayment" class="recorded-payment-notice" role="status">
       <span class="recorded-payment-icon" aria-hidden="true">✓</span>
-      <div><strong>Pembayaran berhasil dicatat oleh petugas</strong><p>Invoice {{ lastRecordedPayment.invoiceId }} · {{ lastRecordedPayment.pemohon || 'Pedagang' }} · Lapak {{ lastRecordedPayment.kode || 'Retribusi pasar' }}</p><small>Dicatat oleh <b>{{ lastRecordedPayment.dicatatOleh }}</b> pada {{ formatDate(lastRecordedPayment.dicatatPada) }}.</small></div>
+      <div><strong>Pembayaran berhasil dicatat oleh petugas</strong><p>Invoice {{ lastRecordedPayment.invoiceId }} · {{ lastRecordedPayment.pemohon || 'Pedagang' }} · Lapak {{ lastRecordedPayment.kode || 'Retribusi pasar' }}</p><small>Total {{ rupiah(lastRecordedPayment.totalDibayar) }} · Dicatat oleh <b>{{ lastRecordedPayment.dicatatOleh }}</b> pada {{ formatDate(lastRecordedPayment.dicatatPada) }}.</small><div class="receipt-actions"><button type="button" class="receipt-image-button" @click="downloadReceiptImage">Unduh gambar</button><button type="button" class="receipt-pdf-button" @click="printReceiptPdf">Buat PDF</button><a v-if="whatsappReceiptUrl" class="whatsapp-receipt-button" :href="whatsappReceiptUrl" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">◉</span> WhatsApp</a></div><small v-if="!whatsappReceiptUrl" class="receipt-missing-phone">Nomor WhatsApp pedagang belum tersedia.</small></div>
       <button type="button" aria-label="Tutup notifikasi pencatatan pembayaran" @click="lastRecordedPayment = null">×</button>
     </div>
     <section class="offline-sync-panel" aria-label="Status sinkronisasi catatan offline">
@@ -379,7 +452,7 @@ onActivated(refreshInvoices)
           <article v-for="invoice in selectedStall.invoices" :key="invoice.id" class="selected-invoice" :class="{ overdue: lateDays(invoice) > 0 }">
             <div class="selected-invoice-title"><span class="invoice-type-mark" :class="{ service: invoice.tipe === 'layanan' }">{{ invoice.tipe === 'layanan' ? 'L' : 'S' }}</span><div><strong>{{ paymentKind(invoice) }}</strong><small>{{ invoice.id }} <i>·</i> {{ invoice.pemohon || 'Pedagang tidak diketahui' }}</small></div><span :class="['due-badge', { late: lateDays(invoice) > 0 }]"><i></i>{{ dueLabel(invoice) }}</span></div>
             <div class="selected-invoice-facts"><span><small>Periode pembayaran</small><b>{{ period(invoice) }}</b></span><span><small>Batas pembayaran</small><b>{{ formatDate(invoice.batasPembayaran) }}</b></span><span><small>Retribusi</small><b>{{ rupiah(invoice.nominal) }}</b></span><span><small>Denda{{ lateDays(invoice) ? ' · ' + lateDays(invoice) + ' hari' : '' }}</small><b :class="{ 'fine-text': fine(invoice) > 0 }">{{ fine(invoice) ? rupiah(fine(invoice)) : 'Tidak ada' }}</b></span><span class="invoice-grand-total"><small>Total tagihan</small><b>{{ rupiah(total(invoice)) }}</b></span></div>
-            <div class="invoice-actions"><button type="button" class="offline-payment-button" @click="openOfflineForm(invoice)">Catat pembayaran offline <span aria-hidden="true">→</span></button><small>Pembayaran yang diterima langsung oleh petugas</small></div>
+            <div class="invoice-actions"><button type="button" class="offline-payment-button" @click="openOfflineForm(invoice)">Catat pembayaran offline <span aria-hidden="true">→</span></button><a v-if="lateDays(invoice) > 0 && overdueReminderUrl(invoice)" :href="overdueReminderUrl(invoice)" target="_blank" rel="noopener noreferrer" class="overdue-reminder-button">Kirim reminder telat bayar <span aria-hidden="true">↗</span></a><small v-if="lateDays(invoice) > 0 && !overdueReminderUrl(invoice)" class="reminder-missing-phone">Nomor WhatsApp pedagang belum tersedia</small><small v-else>Pembayaran yang diterima langsung oleh petugas</small></div>
           </article>
         </div>
       </section>
@@ -487,6 +560,15 @@ onActivated(refreshInvoices)
 .recorded-payment-notice strong { color:#355b3b; font-size:11px; }
 .recorded-payment-notice p,.recorded-payment-notice small { color:#708171; font-size:9px; line-height:1.4; }
 .recorded-payment-notice small b { color:#4d654f; }
+.whatsapp-receipt-button { display:inline-flex; align-items:center; gap:5px; width:max-content; margin-top:5px; border-radius:5px; padding:6px 8px; color:#fff; background:#27834d; font-size:8px; font-weight:750; text-decoration:none; }
+.whatsapp-receipt-button:hover { background:#1d6b3e; }
+.whatsapp-receipt-button span { font-size:10px; }
+.receipt-actions { display:flex; flex-wrap:wrap; gap:5px; margin-top:5px; }
+.receipt-actions button { border:0; border-radius:5px; padding:6px 8px; color:#fff; font-size:8px; font-weight:750; cursor:pointer; }
+.receipt-image-button { background:#64886a; }
+.receipt-pdf-button { background:#a46454; }
+.receipt-actions button:hover { filter:brightness(.92); }
+.receipt-missing-phone { color:#a17b32 !important; }
 .recorded-payment-notice > button { border:0; background:transparent; color:#789079; cursor:pointer; font-size:17px; line-height:1; }
 .offline-sync-panel { margin:12px 0 15px; overflow:hidden; border:1px solid #d8e4d7; border-radius:10px; background:#f7fbf5; }
 .offline-sync-summary { display:flex; align-items:center; gap:9px; padding:11px 13px; }
@@ -666,6 +748,9 @@ onActivated(refreshInvoices)
 .payment-confirmation footer { display:flex; justify-content:flex-end; gap:8px; }
 :deep(.modal) { z-index:1100; }
 .offline-form-footer > div { display:flex; gap:8px; }
+.overdue-reminder-button { display:inline-flex; align-items:center; gap:5px; width:max-content; border:1px solid #e8c9bf; border-radius:6px; padding:7px 9px; color:#9b4e3d; background:#fff8f5; font-size:8px; font-weight:750; text-decoration:none; }
+.overdue-reminder-button:hover { border-color:#d9a99b; color:#7f3f32; background:#fff0eb; }
+.reminder-missing-phone { color:#a17b32 !important; }
 .offline-cancel,.offline-submit { min-height:36px; border-radius:7px; padding:0 13px; font-size:9px; font-weight:700; }
 .offline-cancel { border:1px solid #dfe6dc; color:#536454; background:#fff; }
 .offline-submit { border:1px solid #426e4b; color:#fff; background:#426e4b; }

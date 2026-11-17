@@ -102,6 +102,60 @@ const timestampLabel = payment => payment.status === 'MENUNGGU' ? `Jatuh tempo $
 const isStaffRecorded = payment => Boolean(payment.dicatatOleh || payment.sumberPencatatan === 'PETUGAS')
 const recordedAtLabel = payment => dateLabel(payment.dicatatPada || payment.dibayarPada || payment.tanggal)
 const statusLabel = status => ({ MENUNGGU: 'Menunggu pembayaran', SELESAI: 'Berhasil', EXPIRED: 'Kedaluwarsa' })[status] || status
+const normalizePhone = phone => {
+  const digits = String(phone || '').replace(/\D/g, '')
+  return digits ? (digits.startsWith('0') ? `62${digits.slice(1)}` : digits) : ''
+}
+const receiptPhone = payment => normalizePhone(db.registrasi.find(item => item.nama === payment?.pemohon)?.wa)
+const reminderMessage = payment => [
+  '*REMINDER PEMBAYARAN PASARKITA*',
+  '',
+  `Halo ${payment.pemohon || 'Bapak/Ibu'},`,
+  `Tagihan ${typeLabel(payment)} dengan invoice ${payment.invoiceId || payment.id} telah terlambat ${overdueDays(payment)} hari.`,
+  `Batas pembayaran: ${dateLabel(payment.batasPembayaran)}`,
+  `Total tagihan saat ini: ${rupiah(totalFor(payment))} (termasuk denda ${rupiah(fineFor(payment))}).`,
+  '',
+  'Mohon segera melakukan pembayaran agar tagihan tidak semakin bertambah atau menjadi kedaluwarsa.',
+  'Jika sudah membayar, abaikan pesan ini atau kirimkan bukti pembayaran kepada petugas UPT PasarKita.'
+].join('\n')
+const overdueReminderUrl = payment => {
+  if (payment?.status !== 'MENUNGGU' || overdueDays(payment) <= 0) return ''
+  const phone = receiptPhone(payment)
+  return phone ? `https://wa.me/${phone}?text=${encodeURIComponent(reminderMessage(payment))}` : ''
+}
+const receiptMessage = payment => [
+  '*BUKTI PEMBAYARAN PASARKITA*', '',
+  `Invoice: ${payment.invoiceId || payment.id}`,
+  `Pedagang: ${payment.pemohon || '—'}`,
+  `Lapak: ${payment.kode || 'Retribusi pasar'}`,
+  `Total dibayar: ${rupiah(totalFor(payment))}`,
+  `Metode: ${payment.metodePembayaran || '—'}`,
+  `Tanggal: ${dateLabel(transactionDate(payment))}`,
+  `Dicatat oleh: ${payment.dicatatOleh || 'Sistem'}`
+].join('\n')
+const receiptSvg = payment => `<svg xmlns="http://www.w3.org/2000/svg" width="900" height="620" viewBox="0 0 900 620"><rect width="900" height="620" fill="#f4f8f2"/><rect x="45" y="40" width="810" height="540" rx="22" fill="#fff" stroke="#d8e6d6" stroke-width="2"/><text x="85" y="105" fill="#5c8960" font-family="Arial" font-size="20" font-weight="700">PASARKITA · BUKTI PEMBAYARAN</text><text x="85" y="145" fill="#304834" font-family="Arial" font-size="32" font-weight="700">Pembayaran ${statusLabel(payment.status)}</text><text x="85" y="180" fill="#829083" font-family="Arial" font-size="17">Invoice ${payment.invoiceId || payment.id}</text><line x1="85" y1="215" x2="815" y2="215" stroke="#e4ede2" stroke-width="2"/><text x="85" y="260" fill="#8a958b" font-family="Arial" font-size="15">Pedagang</text><text x="350" y="260" fill="#405342" font-family="Arial" font-size="17" font-weight="700">${payment.pemohon || '—'}</text><text x="85" y="300" fill="#8a958b" font-family="Arial" font-size="15">Lapak</text><text x="350" y="300" fill="#405342" font-family="Arial" font-size="17" font-weight="700">${payment.kode || 'Retribusi pasar'}</text><text x="85" y="340" fill="#8a958b" font-family="Arial" font-size="15">Total dibayar</text><text x="350" y="340" fill="#2f5235" font-family="Arial" font-size="22" font-weight="700">${rupiah(totalFor(payment))}</text><text x="85" y="380" fill="#8a958b" font-family="Arial" font-size="15">Metode</text><text x="350" y="380" fill="#405342" font-family="Arial" font-size="17">${payment.metodePembayaran || '—'}</text><text x="85" y="420" fill="#8a958b" font-family="Arial" font-size="15">Dicatat oleh</text><text x="350" y="420" fill="#405342" font-family="Arial" font-size="17">${payment.dicatatOleh || 'Sistem'}</text><text x="85" y="460" fill="#8a958b" font-family="Arial" font-size="15">Tanggal</text><text x="350" y="460" fill="#405342" font-family="Arial" font-size="17">${dateLabel(transactionDate(payment))}</text><text x="85" y="530" fill="#9aa69b" font-family="Arial" font-size="13">Dokumen ini dibuat oleh sistem PasarKita.</text></svg>`
+const downloadReceiptImage = payment => {
+  const url = URL.createObjectURL(new Blob([receiptSvg(payment)], { type: 'image/svg+xml;charset=utf-8' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `bukti-pembayaran-${payment.invoiceId || payment.id}.svg`
+  link.click()
+  URL.revokeObjectURL(url)
+}
+const printReceiptPdf = payment => {
+  const html = `<html><head><title>Bukti Pembayaran ${payment.invoiceId || payment.id}</title><style>@page{size:A4;margin:12mm}body{margin:0}img{width:100%;margin-top:20px}</style></head><body><img src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(receiptSvg(payment))}"><script>window.addEventListener('load',()=>setTimeout(()=>window.print(),250))<\/script></body></html>`
+  const url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.target = '_blank'
+  link.rel = 'noopener noreferrer'
+  link.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+}
+const receiptWhatsappUrl = payment => {
+  const phone = receiptPhone(payment)
+  return phone ? `https://wa.me/${phone}?text=${encodeURIComponent(receiptMessage(payment))}` : ''
+}
 const reportDate = () => new Date(now.value).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })
 const csvCell = value => `"${String(value ?? '').replaceAll('"', '""')}"`
 const reportRows = computed(() => filteredRows.value.map(payment => [
@@ -215,7 +269,7 @@ onUnmounted(() => clearInterval(clockTimer))
             <td><span :class="['history-status', payment.status.toLowerCase()]"><i></i>{{ statusLabel(payment.status) }}<small v-if="payment.status === 'MENUNGGU' && overdueDays(payment)">{{ overdueDays(payment) }} hari terlambat</small></span></td>
             <td><strong>{{ timestampLabel(payment) }}</strong><small v-if="payment.status === 'SELESAI' && payment.metodePembayaran">{{ payment.metodePembayaran }}</small><span v-if="isStaffRecorded(payment)" class="staff-recorded-flag"><i>✓</i> Dicatat petugas: {{ payment.dicatatOleh }}</span></td>
             <td class="align-right amount-col"><strong>{{ rupiah(totalFor(payment)) }}</strong><small v-if="fineFor(payment)">Termasuk denda {{ rupiah(fineFor(payment)) }}</small></td>
-            <td><button type="button" class="detail-link" @click="selectedId = String(payment.invoiceId || payment.id)">Detail <span aria-hidden="true">↗</span></button></td>
+            <td class="history-actions"><a v-if="overdueReminderUrl(payment)" :href="overdueReminderUrl(payment)" target="_blank" rel="noopener noreferrer" class="overdue-reminder-link">Reminder</a><small v-else-if="payment.status === 'MENUNGGU' && overdueDays(payment) > 0" class="reminder-missing-phone">WhatsApp belum tersedia</small><button type="button" class="detail-link" @click="selectedId = String(payment.invoiceId || payment.id)">Detail <span aria-hidden="true">↗</span></button></td>
           </tr></tbody>
         </table>
       </div>
@@ -223,7 +277,7 @@ onUnmounted(() => clearInterval(clockTimer))
         <article v-for="payment in visibleRows" :key="payment.invoiceId || payment.id" class="history-card" :class="{ pending: payment.status === 'MENUNGGU', expired: payment.status === 'EXPIRED' }">
           <div class="history-card-main"><span class="history-card-mark">{{ (payment.pemohon || 'P').charAt(0).toLocaleUpperCase('id-ID') }}</span><div><span :class="['history-status', payment.status.toLowerCase()]"><i></i>{{ statusLabel(payment.status) }}</span><h3>{{ payment.nama || payment.pemohon || 'Pedagang tidak diketahui' }}</h3><p>{{ payment.pemohon || '—' }} · {{ payment.kode || 'Retribusi pasar' }}</p></div></div>
           <div class="history-card-facts"><span>{{ typeLabel(payment) }}<small>{{ periodLabel(payment) }}</small></span><span>{{ timestampLabel(payment) }}<small>{{ payment.id || payment.invoiceId }}</small><small v-if="isStaffRecorded(payment)" class="staff-recorded-flag"><i>✓</i> Petugas: {{ payment.dicatatOleh }}</small></span><strong>{{ rupiah(totalFor(payment)) }}<small v-if="fineFor(payment)">Denda {{ rupiah(fineFor(payment)) }}</small></strong></div>
-          <button type="button" class="detail-link" @click="selectedId = String(payment.invoiceId || payment.id)">Lihat detail <span aria-hidden="true">→</span></button>
+          <div class="history-card-actions"><a v-if="overdueReminderUrl(payment)" :href="overdueReminderUrl(payment)" target="_blank" rel="noopener noreferrer" class="overdue-reminder-link">Kirim reminder</a><small v-else-if="payment.status === 'MENUNGGU' && overdueDays(payment) > 0" class="reminder-missing-phone">WhatsApp belum tersedia</small><button type="button" class="detail-link" @click="selectedId = String(payment.invoiceId || payment.id)">Lihat detail <span aria-hidden="true">→</span></button></div>
         </article>
       </div>
       <div v-else class="history-empty"><span aria-hidden="true">⌕</span><strong>{{ rows.length ? 'Tidak ada pembayaran yang cocok' : 'Belum ada data pembayaran' }}</strong><p>{{ rows.length ? 'Ubah atau hapus filter untuk melihat data lainnya.' : 'Tagihan baru dan transaksi selesai akan muncul di halaman ini.' }}</p><button v-if="rows.length" type="button" @click="clearFilters">Hapus filter</button></div>
@@ -242,6 +296,8 @@ onUnmounted(() => clearInterval(clockTimer))
       <dl class="payment-detail-grid"><div><dt>Jenis pembayaran</dt><dd>{{ typeLabel(selectedPayment) }}</dd></div><div><dt>Periode pembayaran</dt><dd>{{ periodLabel(selectedPayment) }}</dd></div><div><dt>Tanggal pembayaran / batas bayar</dt><dd>{{ timestampLabel(selectedPayment) }}</dd></div><div><dt>Metode pembayaran</dt><dd>{{ selectedPayment.metodePembayaran || 'Belum dibayar' }}</dd></div><div><dt>Nilai retribusi</dt><dd>{{ rupiah(selectedPayment.nominal || 0) }}</dd></div><div><dt>Denda{{ overdueDays(selectedPayment) ? ` · ${overdueDays(selectedPayment)} hari terlambat` : '' }}</dt><dd>{{ rupiah(fineFor(selectedPayment)) }}</dd></div><div v-if="selectedPayment.kodeVerifikasi"><dt>Kode verifikasi</dt><dd>+{{ selectedPayment.kodeVerifikasi }}</dd></div><div><dt>ID transaksi</dt><dd>{{ selectedPayment.id || selectedPayment.invoiceId }}</dd></div></dl>
       <div v-if="selectedPayment.rekeningTujuan" class="detail-bank"><span>Rekening tujuan</span><strong>{{ selectedPayment.rekeningTujuan.nama }} · {{ selectedPayment.rekeningTujuan.nomor }}</strong><small>Atas nama {{ selectedPayment.rekeningTujuan.atasNama }}</small></div>
       <figure v-if="selectedPayment.buktiPembayaran" class="payment-evidence"><figcaption><span>Bukti pembayaran</span><small>Dokumen yang diunggah saat pencatatan</small></figcaption><img :src="selectedPayment.buktiPembayaran" alt="Bukti pembayaran yang diunggah petugas"></figure>
+      <section v-if="selectedPayment.status === 'SELESAI'" class="receipt-tools"><div><strong>Bukti pembayaran resmi</strong><p>Generate dokumen untuk arsip atau kirimkan detailnya melalui WhatsApp.</p></div><div class="receipt-tool-actions"><button type="button" @click="downloadReceiptImage(selectedPayment)">Unduh gambar</button><button type="button" @click="printReceiptPdf(selectedPayment)">Buat PDF</button><a v-if="receiptWhatsappUrl(selectedPayment)" :href="receiptWhatsappUrl(selectedPayment)" target="_blank" rel="noopener noreferrer">WhatsApp</a><small v-else>Nomor WhatsApp belum tersedia</small></div></section>
+      <section v-if="overdueReminderUrl(selectedPayment) || (selectedPayment.status === 'MENUNGGU' && overdueDays(selectedPayment) > 0)" class="overdue-reminder-panel"><div><strong>Tagihan terlambat {{ overdueDays(selectedPayment) }} hari</strong><p>Total berjalan {{ rupiah(totalFor(selectedPayment)) }}, termasuk denda {{ rupiah(fineFor(selectedPayment)) }}.</p></div><a v-if="overdueReminderUrl(selectedPayment)" :href="overdueReminderUrl(selectedPayment)" target="_blank" rel="noopener noreferrer">Kirim reminder via WhatsApp</a><small v-else>Nomor WhatsApp pedagang belum tersedia.</small></section>
       <footer><button type="button" class="detail-close-action" @click="selectedId = ''">Tutup detail</button></footer>
     </section></div></Teleport>
   </main>
@@ -339,6 +395,12 @@ onUnmounted(() => clearInterval(clockTimer))
 .amount-col small { color:#a4513d !important; }
 .detail-link { border:0; padding:4px 2px; color:#527858; background:transparent; font-size:8px; font-weight:700; white-space:nowrap; }
 .detail-link:hover { color:#294d31; text-decoration:underline; }
+.history-actions { display:grid; justify-items:end; gap:5px; }
+.overdue-reminder-link { display:inline-flex; align-items:center; border:1px solid #e8c9bf; border-radius:5px; padding:5px 7px; color:#9b4e3d; background:#fff8f5; font-size:8px; font-weight:750; text-decoration:none; white-space:nowrap; }
+.overdue-reminder-link:hover { border-color:#d9a99b; color:#7f3f32; background:#fff0eb; }
+.history-actions .reminder-missing-phone { font-size:7px; text-align:right; }
+.history-card-actions { display:grid; justify-items:end; gap:5px; }
+.history-card-actions .reminder-missing-phone { font-size:7px; text-align:right; }
 .history-card-list { display:grid; }
 .history-card { display:grid; grid-template-columns:minmax(190px,.8fr) minmax(0,1.5fr) auto; align-items:center; gap:14px; border-bottom:1px solid #edf0eb; padding:12px 15px; }
 .history-card:last-child { border-bottom:0; }
@@ -402,6 +464,23 @@ onUnmounted(() => clearInterval(clockTimer))
 .payment-evidence figcaption { display:grid; gap:3px; color:#607261; font-size:9px; font-weight:700; }
 .payment-evidence figcaption small { color:#8a958b; font-size:8px; font-weight:500; }
 .payment-evidence img { max-width:100%; max-height:280px; justify-self:start; border-radius:7px; object-fit:contain; }
+.receipt-tools { display:grid; gap:9px; margin-top:14px; border:1px solid #dce8da; border-radius:9px; padding:11px; background:#f6faf5; }
+.receipt-tools > div:first-child { display:grid; gap:3px; }
+.receipt-tools strong { color:#3e6145; font-size:10px; }
+.receipt-tools p { color:#829083; font-size:8px; line-height:1.4; }
+.receipt-tool-actions { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
+.receipt-tool-actions button,.receipt-tool-actions a { border:0; border-radius:5px; padding:7px 9px; color:#fff; background:#628a68; font-size:8px; font-weight:750; text-decoration:none; cursor:pointer; }
+.receipt-tool-actions button:nth-child(2) { background:#a46454; }
+.receipt-tool-actions a { background:#27834d; }
+.receipt-tool-actions button:hover,.receipt-tool-actions a:hover { filter:brightness(.92); }
+.receipt-tool-actions small { color:#a17b32; font-size:8px; }
+.overdue-reminder-panel { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:12px; border:1px solid #efd8d0; border-radius:9px; padding:11px; background:#fff8f5; }
+.overdue-reminder-panel div { display:grid; gap:3px; }
+.overdue-reminder-panel strong { color:#924a3a; font-size:10px; }
+.overdue-reminder-panel p { color:#9b7a70; font-size:8px; }
+.overdue-reminder-panel a { border-radius:5px; padding:7px 9px; color:#fff; background:#a85c49; font-size:8px; font-weight:750; text-decoration:none; white-space:nowrap; }
+.overdue-reminder-panel a:hover { background:#884634; }
+.overdue-reminder-panel small { color:#a17b32; font-size:8px; }
 .payment-detail-dialog > footer { display:flex; justify-content:flex-end; margin-top:15px; }
 .detail-close-action { min-height:34px; border:1px solid #dfe6dc; border-radius:7px; padding:0 14px; color:#526453; background:#fff; font-size:9px; font-weight:650; }
 .detail-close-action:hover { border-color:#b9cfb8; color:#315638; background:#f4f8f2; }
