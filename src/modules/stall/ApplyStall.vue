@@ -136,6 +136,20 @@ const confirmApplication = () => {
       <p class="apply-intro">Temukan lapak yang sesuai kebutuhan usaha Anda, lalu ajukan dengan beberapa langkah mudah.</p>
     </header>
 
+    <section class="application-flow" aria-labelledby="application-flow-title">
+      <div class="flow-heading">
+        <div><p class="section-eyebrow">SEBELUM MENGAJUKAN</p><h2 id="application-flow-title">Alur pengajuan lapak</h2></div>
+        <p>Ikuti prosesnya sampai lapak resmi menjadi milik Anda.</p>
+      </div>
+      <ol class="flow-steps">
+        <li><span class="flow-step-number">1</span><div><strong>Pilih lapak dan isi form</strong><p>Pilih lapak kosong di peta, lalu lengkapi nama usaha dan barang yang dijual.</p></div></li>
+        <li><span class="flow-step-number">2</span><div><strong>Tunggu verifikasi UPT Pasar</strong><p>Pengajuan akan diperiksa oleh UPT Pasar sebelum mendapat keputusan.</p></div></li>
+        <li><span class="flow-step-number">3</span><div><strong>Lakukan pembayaran jika disetujui</strong><p>Pembayaran harus dilakukan maksimal 3 hari. Jika lewat, lapak dilepas kembali ke publik.</p></div></li>
+        <li><span class="flow-step-number">4</span><div><strong>Lapak menjadi milik Anda</strong><p>Setelah pembayaran berhasil diverifikasi, lapak resmi tercatat sebagai milik Anda.</p></div></li>
+        <li class="flow-step-rejected"><span class="flow-step-number">5</span><div><strong>Jika ditolak, ajukan ulang</strong><p>Periksa alasan penolakan dan kirim pengajuan ulang dengan form yang lebih lengkap dan benar.</p></div></li>
+      </ol>
+    </section>
+
     <aside v-if="hasActiveApplication" class="active-application-notice" role="status">
       <span class="notice-icon" aria-hidden="true">i</span>
       <div><strong>Pengajuan Anda sedang diproses</strong><p>Anda belum dapat mengajukan lapak lain sampai pengajuan <b>{{ activeApplication.kode }}</b> selesai diverifikasi UPT Pasar.</p></div>
@@ -252,6 +266,20 @@ const confirmApplication = () => {
 .apply-eyebrow span { width: 7px; height: 7px; border-radius: 50%; background: var(--daun); }
 .apply-heading h1 { font-size: clamp(2rem, 3.2vw, 2.7rem); letter-spacing: -.04em; }
 .apply-intro { max-width: 62ch; margin-top: 7px; color: var(--ink2); font-size: .9rem; }
+.application-flow { padding: 17px 19px 18px; border: 1px solid #dfe9dc; border-radius: 15px; background: #f7faf6; }
+.flow-heading { display: flex; align-items: end; justify-content: space-between; gap: 14px; }
+.flow-heading h2 { margin-top: 4px; font-size: 1rem; }
+.flow-heading > p { max-width: 30ch; color: var(--ink2); font-size: .74rem; text-align: right; }
+.flow-steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; margin: 16px 0 0; padding: 0; list-style: none; }
+.flow-steps li { position: relative; display: grid; grid-template-rows: auto 1fr; gap: 8px; min-width: 0; padding: 0 14px; }
+.flow-steps li:first-child { padding-left: 0; }
+.flow-steps li:last-child { padding-right: 0; }
+.flow-steps li:not(:last-child)::after { position: absolute; top: 12px; right: -1px; left: 37px; height: 1px; background: #d3e2d0; content: ''; }
+.flow-step-number { position: relative; z-index: 1; display: grid; width: 25px; height: 25px; place-items: center; border: 1px solid #c9ddc7; border-radius: 50%; background: #e8f2e6; color: var(--daun-dark); font: 700 .68rem var(--f-d); }
+.flow-steps strong { display: block; max-width: 19ch; color: var(--ink-strong); font-size: .72rem; line-height: 1.3; }
+.flow-steps p { max-width: 23ch; margin-top: 4px; color: var(--ink2); font-size: .64rem; line-height: 1.45; }
+.flow-step-rejected .flow-step-number { border-color: #e7d4ca; background: #fff3ee; color: #9a5743; }
+.flow-step-rejected strong { color: #71483d; }
 .active-application-notice { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border: 1px solid #d5e0ed; border-radius: 12px; background: #f1f6fb; color: #355a7d; }
 .active-application-notice .notice-icon { display: grid; width: 19px; height: 19px; flex: none; place-items: center; border: 1px solid #b9cee2; border-radius: 50%; font-size: .68rem; font-weight: 700; }
 .active-application-notice div { min-width: 0; }
@@ -394,6 +422,8 @@ const confirmApplication = () => {
   .custom-good-chip button:hover { background: #d3e4cf; }
 }
 @media (max-width: 1050px) {
+  .flow-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 18px; }
+  .flow-steps li:nth-child(3)::after { display: none; }
   .filter-controls { grid-template-columns: minmax(190px, .7fr) minmax(310px, 1.3fr); }
   .filter-result { grid-column: 2; grid-row: 1; justify-self: end; align-self: start; height: auto; }
   .price-range-field { grid-column: 2; }
@@ -403,6 +433,12 @@ const confirmApplication = () => {
 }
 @media (max-width: 760px) {
   .apply-page { gap: 16px; }
+  .flow-heading { display: block; }
+  .flow-heading > p { margin-top: 5px; text-align: left; }
+  .flow-steps { grid-template-columns: 1fr; gap: 0; margin-top: 15px; }
+  .flow-steps li, .flow-steps li:first-child, .flow-steps li:last-child { grid-template-columns: auto 1fr; grid-template-rows: auto; gap: 10px; padding: 0 0 15px; }
+  .flow-steps li:not(:last-child)::after { top: 25px; right: auto; bottom: 0; left: 12px; width: 1px; height: auto; }
+  .flow-steps strong, .flow-steps p { max-width: none; }
   .filter-controls { grid-template-columns: minmax(0, 1fr); gap: 13px; }
   .type-field, .price-range-field { grid-column: auto; grid-row: auto; }
   .apply-layout { grid-template-columns: minmax(0, 1fr); }
