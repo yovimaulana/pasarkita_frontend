@@ -7,6 +7,7 @@ import Modal from '@/components/Modal.vue'
 
 const { user } = useAuth()
 const selectedTicket = ref(null)
+const activePhotoIndex = ref(0)
 const activeFilter = ref('SEMUA')
 const ticketQuery = ref('')
 const commentDrafts = reactive({})
@@ -53,7 +54,29 @@ const progressComments = (progress, index) => {
 }
 const openTicket = ticket => {
   ticket.progres.forEach(progress => { if (!Array.isArray(progress.komentar)) progress.komentar = [] })
+  activePhotoIndex.value = 0
   selectedTicket.value = ticket
+}
+const ticketPhotos = computed(() => {
+  const ticket = selectedTicket.value
+  if (!ticket) return []
+  if (Array.isArray(ticket.fotos) && ticket.fotos.length) return ticket.fotos.filter(Boolean)
+  return ticket.foto ? [ticket.foto] : []
+})
+const activePhoto = computed(() => ticketPhotos.value[activePhotoIndex.value] || '')
+const activePhotoName = computed(() => {
+  const ticket = selectedTicket.value
+  if (!ticket) return 'Lampiran foto laporan'
+  if (Array.isArray(ticket.namaFotos) && ticket.namaFotos[activePhotoIndex.value]) return ticket.namaFotos[activePhotoIndex.value]
+  return activePhotoIndex.value === 0 ? (ticket.namaFoto || 'Lampiran foto laporan') : `Foto bukti ${activePhotoIndex.value + 1}`
+})
+const showPreviousPhoto = () => {
+  if (ticketPhotos.value.length < 2) return
+  activePhotoIndex.value = (activePhotoIndex.value - 1 + ticketPhotos.value.length) % ticketPhotos.value.length
+}
+const showNextPhoto = () => {
+  if (ticketPhotos.value.length < 2) return
+  activePhotoIndex.value = (activePhotoIndex.value + 1) % ticketPhotos.value.length
 }
 const formatDate = date => {
   if (!date) return ''
@@ -134,7 +157,22 @@ const postComment = (progress, index) => {
         <div class="detail-badges"><span class="detail-category">{{ selectedTicket.kat }}</span><span class="detail-dot">·</span><span class="detail-location">⌖ {{ selectedTicket.lok }}</span></div>
         <p class="detail-description">{{ selectedTicket.desk }}</p>
         <p v-if="selectedTicket.dibuatPada" class="ticket-created">Dilaporkan {{ new Date(selectedTicket.dibuatPada).toLocaleString('id-ID', { dateStyle: 'long', timeStyle: 'short' }) }}</p>
-        <figure v-if="selectedTicket.foto" class="ticket-evidence"><img :src="selectedTicket.foto" :alt="`Foto bukti laporan ${selectedTicket.judul}`"><figcaption><strong>Foto bukti</strong><span>{{ selectedTicket.namaFoto || 'Lampiran foto laporan' }}</span></figcaption></figure>
+        <figure v-if="ticketPhotos.length" class="ticket-evidence">
+          <div class="ticket-gallery-stage">
+            <img :src="activePhoto" :alt="`Foto bukti ${activePhotoIndex + 1} laporan ${selectedTicket.judul}`">
+            <template v-if="ticketPhotos.length > 1">
+              <button type="button" class="gallery-arrow previous" aria-label="Lihat foto sebelumnya" @click="showPreviousPhoto">‹</button>
+              <button type="button" class="gallery-arrow next" aria-label="Lihat foto berikutnya" @click="showNextPhoto">›</button>
+              <span class="gallery-counter">{{ activePhotoIndex + 1 }} / {{ ticketPhotos.length }}</span>
+            </template>
+          </div>
+          <div v-if="ticketPhotos.length > 1" class="gallery-thumbnails" aria-label="Pilih foto bukti">
+            <button v-for="(photo, index) in ticketPhotos" :key="`${photo}-${index}`" type="button" :class="{ active: activePhotoIndex === index }" :aria-label="`Lihat foto ${index + 1}`" :aria-pressed="activePhotoIndex === index" @click="activePhotoIndex = index">
+              <img :src="photo" :alt="`Miniatur foto bukti ${index + 1}`">
+            </button>
+          </div>
+          <figcaption><strong>{{ ticketPhotos.length }} foto bukti</strong><span>{{ activePhotoName }}</span></figcaption>
+        </figure>
       </section>
 
       <section class="progress-section">
@@ -261,7 +299,16 @@ const postComment = (progress, index) => {
 .detail-description { color: var(--ink-strong); font-size: .82rem; line-height: 1.55; white-space: pre-wrap; }
 .ticket-created { color: var(--ink2); font-size: .64rem; }
 .ticket-evidence { display: grid; gap: 6px; margin: 0; overflow: hidden; border: 1px solid var(--ticket-line); border-radius: 10px; background: #fafbf9; }
-.ticket-evidence img { width: 100%; max-height: 220px; object-fit: cover; background: var(--raised); }
+.ticket-gallery-stage { position: relative; display: grid; min-height: 180px; place-items: center; background: var(--raised); }
+.ticket-gallery-stage > img { width: 100%; max-height: 220px; object-fit: cover; }
+.gallery-arrow { position: absolute; top: 50%; display: grid; width: 30px; height: 30px; place-items: center; border: 1px solid rgba(255, 255, 255, .75); border-radius: 50%; background: rgba(31, 48, 34, .7); color: #fff; font-size: 1.45rem; line-height: 1; transform: translateY(-50%); }
+.gallery-arrow.previous { left: 9px; }
+.gallery-arrow.next { right: 9px; }
+.gallery-counter { position: absolute; right: 9px; bottom: 8px; padding: 3px 7px; border-radius: 999px; background: rgba(31, 48, 34, .72); color: #fff; font-size: .6rem; font-variant-numeric: tabular-nums; }
+.gallery-thumbnails { display: flex; gap: 6px; overflow-x: auto; padding: 2px 9px 0; }
+.gallery-thumbnails button { width: 48px; height: 38px; flex: none; padding: 2px; border: 1px solid transparent; border-radius: 6px; background: transparent; opacity: .65; }
+.gallery-thumbnails button.active { border-color: #6f9a70; opacity: 1; }
+.gallery-thumbnails img { width: 100%; height: 100%; border-radius: 3px; object-fit: cover; }
 .ticket-evidence figcaption { display: flex; justify-content: space-between; gap: 8px; padding: 0 9px 8px; color: var(--ink2); font-size: .64rem; }
 .ticket-evidence figcaption strong { color: var(--ink-strong); }
 .progress-section { padding-top: 13px; border-top: 1px solid var(--ticket-line); }
