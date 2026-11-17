@@ -1,8 +1,11 @@
 <script setup>
-const props = defineProps({ stalls: Array, selected: Object, filter: Function, legendMode: String })
+const props = defineProps({ stalls: Array, selected: Object, filter: Function, legendMode: String, selectedColor: String })
 const emit = defineEmits(['select'])
-const fill = stall => props.selected?.id === stall.id ? '#b9dcb6' : stall.isMyApplication ? '#dce8f5' : stall.isPaymentPending ? '#ffedc6' : stall.isOwned ? '#e4f0e2' : ({ AVAILABLE: '#e1eee0', BOOKED: '#fff1cf', NOT_AVAILABLE: '#e9ede8' })[stall.status]
-const accent = stall => props.selected?.id === stall.id ? '#2f7040' : stall.isMyApplication ? '#5277a4' : stall.isPaymentPending ? '#b7792d' : stall.isOwned ? '#39744f' : ({ AVAILABLE: '#5d8a5c', BOOKED: '#bb8d34', NOT_AVAILABLE: '#929d92' })[stall.status]
+const selectedFill = props.selectedColor || '#dbeafe'
+const selectedAccent = '#2563eb'
+const selectedStroke = '#1d4ed8'
+const fill = stall => props.selected?.id === stall.id ? selectedFill : stall.isMyApplication ? '#dce8f5' : stall.isPaymentPending ? '#ffedc6' : stall.isOwned ? '#e4f0e2' : ({ AVAILABLE: '#e1eee0', BOOKED: '#fff1cf', NOT_AVAILABLE: '#e9ede8' })[stall.status]
+const accent = stall => props.selected?.id === stall.id ? selectedAccent : stall.isMyApplication ? '#5277a4' : stall.isPaymentPending ? '#b7792d' : stall.isOwned ? '#39744f' : ({ AVAILABLE: '#5d8a5c', BOOKED: '#bb8d34', NOT_AVAILABLE: '#929d92' })[stall.status]
 const dim = stall => props.filter && !props.filter(stall)
 </script>
 
@@ -35,7 +38,7 @@ const dim = stall => props.filter && !props.filter(stall)
         <g v-for="stall in stalls" :key="stall.id" class="stall-marker" :class="[{ selected: selected?.id === stall.id, dimmed: dim(stall), 'payment-pending': stall.isPaymentPending, 'my-application': stall.isMyApplication }, `status-${stall.status.toLowerCase()}`]"
           :tabindex="dim(stall) ? -1 : 0" role="button" :aria-pressed="selected?.id === stall.id" :aria-label="`Lapak ${stall.kode}, ${stall.isMyApplication ? 'sedang diajukan oleh Anda' : stall.isPaymentPending ? 'menunggu pembayaran' : stall.isOwned ? 'milik Anda' : stall.status === 'BOOKED' ? 'disewa' : stall.status === 'AVAILABLE' ? 'tersedia' : 'tidak dibuka'}${stall.nama ? `, ${stall.nama}` : ''}`"
           @click="emit('select', stall)" @keydown.enter="emit('select', stall)" @keydown.space.prevent="emit('select', stall)">
-          <rect class="stall-shape" :x="stall.x" :y="stall.y" :width="stall.w" :height="stall.h" rx="5" :fill="fill(stall)" :stroke="selected?.id === stall.id ? 'var(--daun-dark)' : '#fff'" :stroke-width="selected?.id === stall.id ? 2.5 : 1.5" />
+          <rect class="stall-shape" :x="stall.x" :y="stall.y" :width="stall.w" :height="stall.h" rx="5" :fill="fill(stall)" :stroke="selected?.id === stall.id ? selectedStroke : '#fff'" :stroke-width="selected?.id === stall.id ? 2.5 : 1.5" />
           <rect class="stall-awning" :x="stall.x + 2" :y="stall.y + 2" :width="stall.w - 4" height="7" rx="2.5" :fill="accent(stall)" />
           <text class="stall-code" :x="stall.x + stall.w / 2" :y="stall.y + stall.h / 2 + 8">{{ stall.kode }}</text>
         </g>

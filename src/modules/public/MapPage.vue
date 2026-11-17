@@ -1,7 +1,8 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import StallMap from '@/components/StallMap.vue'
-import { api, rupiah, TIPE } from '@/services/mock'
+import { api, TIPE } from '@/services/mock'
+import { db } from '@/services/store'
 
 const stalls = ref([])
 const sel = ref(null)
@@ -9,11 +10,17 @@ const query = ref('')
 const activeStatus = ref('ALL')
 const activeBlock = ref('ALL')
 
-onMounted(async () => { stalls.value = await api.stalls() })
+onMounted(async () => {
+  const masterStalls = await api.stalls()
+  stalls.value = masterStalls.map(stall => {
+    const profile = db.milik.find(item => item.kode === stall.kode)
+    return profile ? { ...stall, ...profile, status: 'BOOKED' } : stall
+  })
+})
 
 const statusFilters = [
   { value: 'ALL', label: 'Semua status' },
-  { value: 'AVAILABLE', label: 'Tersedia' },
+  { value: 'AVAILABLE', label: 'Lapak kosong' },
   { value: 'BOOKED', label: 'Disewa' },
   { value: 'NOT_AVAILABLE', label: 'Tidak dibuka' }
 ]
@@ -28,8 +35,10 @@ const filteredStalls = computed(() => {
     return matchesStatus && matchesBlock && (!term || searchable.includes(term))
   })
 })
-const statusName = status => ({ AVAILABLE: 'Tersedia', BOOKED: 'Sedang disewa', NOT_AVAILABLE: 'Tidak dibuka' })[status] || status
+const statusName = status => ({ AVAILABLE: 'Lapak kosong', BOOKED: 'Sedang disewa', NOT_AVAILABLE: 'Tidak dibuka' })[status] || status
 const statusTone = status => ({ AVAILABLE: 'available', BOOKED: 'booked', NOT_AVAILABLE: 'closed' })[status] || 'closed'
+const openingDays = stall => stall.hariBuka?.length ? stall.hariBuka.join(', ') : 'Hari buka belum diatur'
+const openingHours = stall => stall.jamBuka && stall.jamTutup ? `${stall.jamBuka} – ${stall.jamTutup}` : 'Jam buka belum diatur'
 const clearFilters = () => { query.value = ''; activeStatus.value = 'ALL'; activeBlock.value = 'ALL'; sel.value = null }
 </script>
 
@@ -43,7 +52,7 @@ const clearFilters = () => { query.value = ''; activeStatus.value = 'ALL'; activ
 
     <section class="market-overview" aria-label="Ringkasan kondisi pasar">
       <div class="overview-item"><span class="overview-mark total-mark" aria-hidden="true"></span><div><strong>{{ stalls.length }}</strong><span>Total lapak</span></div></div>
-      <div class="overview-item"><span class="overview-mark open-mark" aria-hidden="true"></span><div><strong>{{ countStatus('AVAILABLE') }}</strong><span>Tersedia</span></div></div>
+      <div class="overview-item"><span class="overview-mark open-mark" aria-hidden="true"></span><div><strong>{{ countStatus('AVAILABLE') }}</strong><span>Lapak kosong</span></div></div>
       <div class="overview-item"><span class="overview-mark rented-mark" aria-hidden="true"></span><div><strong>{{ countStatus('BOOKED') }}</strong><span>Sedang disewa</span></div></div>
       <div class="overview-scope"><span class="scope-dot"></span>3 blok pasar</div>
     </section>
@@ -74,7 +83,7 @@ const clearFilters = () => { query.value = ''; activeStatus.value = 'ALL'; activ
           <div><h2>Denah lapak</h2><p>{{ filteredStalls.length }} dari {{ stalls.length }} lapak ditampilkan</p></div>
           <span class="map-live-label"><i></i> Peta interaktif</span>
         </header>
-        <StallMap :stalls="filteredStalls" :selected="sel" @select="sel = $event" />
+        <StallMap :stalls="filteredStalls" :selected="sel" selected-color="#dbeafe" @select="sel = $event" />
         <div class="map-help"><span class="help-icon" aria-hidden="true">↖</span><p>Pilih salah satu lapak pada denah untuk melihat informasi lengkapnya.</p></div>
         <div v-if="!filteredStalls.length" class="map-empty-overlay" role="status">
           <div class="empty-map-icon" aria-hidden="true">⌕</div><strong>Lapak tidak ditemukan</strong><span>Coba ubah kata kunci atau filter pencarian.</span>
@@ -89,7 +98,7 @@ const clearFilters = () => { query.value = ''; activeStatus.value = 'ALL'; activ
             <span class="selected-stall-code">{{ sel.kode }}</span>
             <span :class="['stall-status', statusTone(sel.status)]"><i></i>{{ statusName(sel.status) }}</span>
           </div>
-          <h2 class="stall-owner">{{ sel.nama || (sel.status === 'AVAILABLE' ? 'Lapak tersedia' : 'Informasi pedagang belum tersedia') }}</h2>
+          <h2 class="stall-owner">{{ sel.nama || (sel.status === 'AVAILABLE' ? 'Lapak kosong' : 'Informasi pedagang belum tersedia') }}</h2>
           <p class="stall-subtitle">{{ TIPE[sel.tipe] || 'Lapak pasar' }} <span>·</span> {{ sel.lokasi }}</p>
 
           <div class="detail-divider"></div>
@@ -99,10 +108,13 @@ const clearFilters = () => { query.value = ''; activeStatus.value = 'ALL'; activ
             <p v-else class="detail-empty">Belum ada komoditas yang tercatat untuk lapak ini.</p>
           </section>
 
-          <section class="rent-summary">
-            <div class="rent-heading"><span class="rent-icon" aria-hidden="true">Rp</span><span>Informasi sewa</span></div>
-            <strong>{{ rupiah(sel.harga) }}</strong>
-            <span class="rent-period">Tarif sewa untuk 6 bulan</span>
+          <section class="detail-section operating-hours">
+            <div class="detail-section-heading"><h3>Jam operasional</h3></div>
+            <div class="hours-card"><strong>{{ openingHours(sel) }}</strong><span>{{ openingDays(sel) }}</span></div>
+          </section>
+          <section v-if="sel.fotoLapak?.length" class="detail-section stall-photos">
+            <div class="detail-section-heading"><h3>Foto lapak</h3><span>{{ sel.fotoLapak.length }} foto</span></div>
+            <div class="photo-grid"><img v-for="(photo, index) in sel.fotoLapak" :key="`${sel.kode}-${index}`" :src="photo" :alt="`Foto lapak ${sel.kode} ${index + 1}`"></div>
           </section>
 
           <div class="detail-location"><span class="location-icon" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M16 8.3c0 4.2-6 9.2-6 9.2S4 12.5 4 8.3a6 6 0 1 1 12 0Z"></path><circle cx="10" cy="8" r="2"></circle></svg></span><div><span>Lokasi di pasar</span><strong>{{ sel.lokasi }}</strong></div></div>
@@ -113,7 +125,7 @@ const clearFilters = () => { query.value = ''; activeStatus.value = 'ALL'; activ
           </div>
           <span class="empty-state-kicker">PETA PASAR</span>
           <h2>Pilih lapak untuk mulai</h2>
-          <p>Ketuk area lapak pada denah untuk melihat lokasi, status, komoditas, dan informasi sewanya.</p>
+          <p>Ketuk area lapak pada denah untuk melihat lokasi, status, komoditas, jam operasional, dan foto lapaknya.</p>
           <div class="empty-state-hint"><span>01</span> Pilih lapak berwarna di denah</div>
           <div class="empty-state-hint"><span>02</span> Detailnya tampil di sini</div>
         </div>
@@ -196,11 +208,12 @@ const clearFilters = () => { query.value = ''; activeStatus.value = 'ALL'; activ
 .stall-commodities { display: flex; flex-wrap: wrap; gap: 7px; }
 .stall-commodities span { padding: 6px 9px; border: 1px solid #e2e9df; border-radius: 999px; background: #f5f8f3; color: #455849; font-size: .74rem; }
 .detail-empty { color: var(--ink2); font-size: .78rem; }
-.rent-summary { display: grid; gap: 3px; margin-top: 21px; padding: 14px; border: 1px solid #dce8da; border-radius: 12px; background: var(--daun-soft); }
-.rent-heading { display: flex; align-items: center; gap: 7px; color: #60725f; font-size: .73rem; }
-.rent-icon { display: grid; width: 23px; height: 23px; place-items: center; border-radius: 7px; background: #e1edde; color: var(--daun-dark); font-size: .62rem; font-weight: 700; }
-.rent-summary > strong { color: var(--daun-dark); font: 700 1.48rem/1.2 var(--f-d); font-variant-numeric: tabular-nums; }
-.rent-period { color: var(--ink2); font-size: .72rem; }
+.operating-hours, .stall-photos { margin-top: 21px; }
+.hours-card { display: grid; gap: 4px; padding: 13px 14px; border: 1px solid #dce8da; border-radius: 12px; background: var(--daun-soft); }
+.hours-card strong { color: var(--daun-dark); font-size: .95rem; }
+.hours-card span { color: var(--ink2); font-size: .72rem; line-height: 1.4; }
+.photo-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+.photo-grid img { width: 100%; aspect-ratio: 1; border-radius: 8px; object-fit: cover; }
 .detail-location { display: flex; align-items: center; gap: 9px; margin-top: 15px; }
 .location-icon { display: grid; width: 32px; height: 32px; flex: none; place-items: center; border-radius: 10px; background: #f2f4ef; }
 .location-icon svg { width: 17px; fill: none; stroke: #657665; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.4; }
