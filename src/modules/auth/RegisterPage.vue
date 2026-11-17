@@ -1,7 +1,12 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import { useAuth } from '@/composables/useAuth'
+import { toast } from '@/composables/useToast'
 
 const form = reactive({ nama: '', nik: '', alamat: '', wa: '', pw: '', role: 'PEDAGANG' })
+const router = useRouter()
+const { login } = useAuth()
 const documents = reactive({ ktp: null, roleDocument: null })
 const done = ref(false)
 const tried = ref(false)
@@ -38,7 +43,16 @@ const documentAccept = 'image/*,.pdf'
 const submit = () => {
   tried.value = true
   if (invalid.value) return
-  done.value = true
+  login({
+    nama: form.nama.trim(),
+    nik: form.nik,
+    alamat: form.alamat.trim(),
+    wa: form.wa,
+    role: form.role,
+    status: 'PENDING'
+  })
+  toast('Pendaftaran berhasil. Akun Anda sedang menunggu verifikasi UPT.')
+  router.push('/status-verifikasi')
 }
 const updateDigits = (key, event, maxLength) => {
   form[key] = event.target.value.replace(/\D/g, '').slice(0, maxLength)
