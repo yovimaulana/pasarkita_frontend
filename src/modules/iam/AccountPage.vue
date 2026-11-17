@@ -1,5 +1,5 @@
 <script setup>
-import { reactive, computed, ref } from 'vue'
+import { reactive, computed, ref, onMounted, onBeforeUnmount } from 'vue'
 import { db } from '@/services/store'
 import { useAuth } from '@/composables/useAuth'
 import { toast } from '@/composables/useToast'
@@ -10,6 +10,8 @@ const showCurrentPassword = ref(false)
 const formError = ref('')
 const attempted = ref(false)
 const saved = ref(false)
+const activeSection = ref('profile-info')
+let sectionObserver
 const original = computed(() => user.value || {})
 const form = reactive({ nama: original.value.nama || '', wa: original.value.wa || '', currentPassword: '', password: '' })
 const roleLabel = computed(() => ({ PEDAGANG: 'Pedagang', UPT: 'Admin UPT Pasar', PETUGAS: 'Petugas lapangan' })[original.value.role] || 'Pengguna PasarKita')
@@ -79,6 +81,22 @@ const save = () => {
   saved.value = true
   toast(passwordChanged ? 'Profil dan kata sandi berhasil diperbarui.' : 'Perubahan profil berhasil disimpan.')
 }
+
+onMounted(() => {
+  const sectionIds = ['profile-info', 'contact-info', 'security-info']
+  const initialSection = window.location.hash.slice(1)
+  if (sectionIds.includes(initialSection)) activeSection.value = initialSection
+  sectionObserver = new IntersectionObserver(entries => {
+    const visibleSections = entries.filter(entry => entry.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)
+    if (visibleSections[0]) activeSection.value = visibleSections[0].target.id
+  }, { rootMargin: '-15% 0px -65% 0px', threshold: 0 })
+  sectionIds.forEach(id => {
+    const section = document.getElementById(id)
+    if (section) sectionObserver.observe(section)
+  })
+})
+
+onBeforeUnmount(() => sectionObserver?.disconnect())
 </script>
 
 <template>
@@ -95,7 +113,7 @@ const save = () => {
     </section>
 
     <div class="account-layout">
-      <nav class="settings-index" aria-label="Bagian pengaturan akun"><span class="settings-index-label">PENGATURAN</span><a href="#profile-info" class="settings-index-link active"><span class="index-number">01</span>Informasi profil</a><a href="#contact-info" class="settings-index-link"><span class="index-number">02</span>Kontak</a><a href="#security-info" class="settings-index-link"><span class="index-number">03</span>Keamanan akun</a><div class="settings-help"><span aria-hidden="true">?</span><p>Ada yang perlu diperbarui?<small>Jaga informasi akun tetap akurat agar petugas mudah menghubungi Anda.</small></p></div></nav>
+      <nav class="settings-index" aria-label="Bagian pengaturan akun"><span class="settings-index-label">PENGATURAN</span><a href="#profile-info" :class="['settings-index-link', { active: activeSection === 'profile-info' }]" :aria-current="activeSection === 'profile-info' ? 'location' : undefined" @click="activeSection = 'profile-info'"><span class="index-number">01</span>Informasi profil</a><a href="#contact-info" :class="['settings-index-link', { active: activeSection === 'contact-info' }]" :aria-current="activeSection === 'contact-info' ? 'location' : undefined" @click="activeSection = 'contact-info'"><span class="index-number">02</span>Kontak</a><a href="#security-info" :class="['settings-index-link', { active: activeSection === 'security-info' }]" :aria-current="activeSection === 'security-info' ? 'location' : undefined" @click="activeSection = 'security-info'"><span class="index-number">03</span>Keamanan akun</a><div class="settings-help"><span aria-hidden="true">?</span><p>Ada yang perlu diperbarui?<small>Jaga informasi akun tetap akurat agar petugas mudah menghubungi Anda.</small></p></div></nav>
 
       <form class="account-form" @submit.prevent="save">
         <section id="profile-info" class="settings-section">
