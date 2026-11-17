@@ -33,6 +33,14 @@ const list = computed(() => pending.value.filter(application => {
 }))
 const linkedStall = computed(() => sel.value ? db.lapak.find(stall => stall.kode === sel.value.kode) : null)
 const selectedInvoice = computed(() => sel.value ? db.retribusiTagihan.find(invoice => invoice.pengajuanId === sel.value.id) : null)
+const applicantRegistration = computed(() => {
+  if (!sel.value) return null
+  const normalize = value => String(value || '').trim().toLocaleLowerCase('id')
+  return db.registrasi.find(registration =>
+    (sel.value.nik && registration.nik === sel.value.nik) ||
+    normalize(registration.nama) === normalize(sel.value.pemohon)
+  ) || null
+})
 const isSelectedStall = stall => Boolean(linkedStall.value && stall.id === linkedStall.value.id)
 const personLabelPosition = computed(() => {
   const stall = linkedStall.value
@@ -43,6 +51,7 @@ const personLabelPosition = computed(() => {
 const stallFor = application => db.lapak.find(stall => stall.kode === application.kode)
 const labels = { baru: 'Pengajuan lapak baru', perpanjang: 'Perpanjangan lapak' }
 const formatType = type => labels[type] || 'Pengajuan lapak'
+const roleLabel = role => ({ PEDAGANG: 'pedagang', PETUGAS: 'petugas lapangan', UPT: 'UPT Pasar' })[role] || 'pendukung'
 const detailTitle = computed(() => ({
   tolak: 'Tolak pengajuan', setuju: 'Persetujuan dan tarif',
   'konfirmasi-tolak': 'Konfirmasi penolakan', 'konfirmasi-setuju': 'Konfirmasi persetujuan',
@@ -228,6 +237,7 @@ const proses = () => {
           </div>
           <div class="detail-goods"><span>BARANG DAGANGAN</span><div v-if="sel.barang?.length" class="goods-tags"><span v-for="item in sel.barang" :key="item">{{ item }}</span></div><p v-else>Belum ada informasi barang dagangan.</p></div>
           <div v-if="sel.tipe === 'perpanjang'" class="renewal-context"><span aria-hidden="true">↻</span><p>Ini adalah permohonan perpanjangan untuk lapak yang sudah digunakan. Masa sewa baru berlaku enam bulan setelah pembayaran berhasil.</p></div>
+          <button class="applicant-detail-link" type="button" @click="lanjutkan('pemohon')">Lihat detail pengaju &amp; dokumen <span aria-hidden="true">↗</span></button>
           <div class="detail-actions"><button class="btn ghost" type="button" @click="lanjutkan('tolak')">Tolak pengajuan</button><button class="btn" type="button" @click="lanjutkan('setuju')">Setujui dan tetapkan tarif <span aria-hidden="true">→</span></button></div>
         </div>        
 
@@ -241,7 +251,8 @@ const proses = () => {
 
         <section v-else-if="mode === 'pemohon' || mode === 'pemohon-lokasi'" class="applicant-detail">
           <div class="applicant-detail-heading"><span class="applicant-avatar">{{ (sel.pemohon || 'P').trim().charAt(0).toUpperCase() }}</span><div><span>INFORMASI PENGAJU</span><h3>{{ sel.pemohon || 'Nama pemohon tidak tersedia' }}</h3><small>ID pengajuan #{{ sel.id }}</small></div></div>
-          <div class="applicant-info-grid"><div><span>NAMA USAHA</span><strong>{{ sel.nama || '—' }}</strong></div><div><span>JENIS PENGAJUAN</span><strong>{{ formatType(sel.tipe) }}</strong></div><div><span>KODE LAPAK</span><strong>{{ sel.kode }}</strong></div><div><span>TANGGAL DIAJUKAN</span><strong>{{ sel.tgl || '—' }}</strong></div><div class="applicant-goods"><span>BARANG DAGANGAN</span><div v-if="sel.barang?.length" class="goods-tags"><span v-for="item in sel.barang" :key="item">{{ item }}</span></div><p v-else>Belum ada informasi barang dagangan.</p></div></div>
+          <div class="applicant-info-grid"><div><span>NAMA USAHA</span><strong>{{ sel.nama || '—' }}</strong></div><div><span>JENIS PENGAJUAN</span><strong>{{ formatType(sel.tipe) }}</strong></div><div><span>KODE LAPAK</span><strong>{{ sel.kode }}</strong></div><div><span>TANGGAL DIAJUKAN</span><strong>{{ sel.tgl || '—' }}</strong></div><template v-if="applicantRegistration"><div><span>NIK</span><strong>{{ applicantRegistration.nik || '—' }}</strong></div><div><span>WHATSAPP</span><strong>{{ applicantRegistration.wa || '—' }}</strong></div><div class="applicant-address"><span>ALAMAT</span><strong>{{ applicantRegistration.alamat || 'Belum diisi' }}</strong></div></template><div class="applicant-goods"><span>BARANG DAGANGAN</span><div v-if="sel.barang?.length" class="goods-tags"><span v-for="item in sel.barang" :key="item">{{ item }}</span></div><p v-else>Belum ada informasi barang dagangan.</p></div></div>
+          <div class="supporting-documents"><div class="documents-heading"><span>DOKUMEN PENDUKUNG</span><small v-if="applicantRegistration">Data registrasi #{{ applicantRegistration.id }}</small></div><div v-if="applicantRegistration?.fotoKtp" class="document-preview"><img :src="applicantRegistration.fotoKtp" :alt="`Foto KTP ${applicantRegistration.nama}`"></div><div v-if="applicantRegistration?.fotoDokumenPendukung" class="document-preview"><img :src="applicantRegistration.fotoDokumenPendukung" :alt="`Dokumen pendukung ${applicantRegistration.nama}`"></div><div class="document-list"><div><span class="document-mark" aria-hidden="true">▤</span><span><strong>Foto KTP / identitas</strong><small>{{ applicantRegistration?.fotoKtp ? 'Preview tersedia' : 'Belum dilampirkan' }}</small></span></div><div><span class="document-mark" aria-hidden="true">▤</span><span><strong>Dokumen {{ applicantRegistration?.role ? roleLabel(applicantRegistration.role) : 'pendukung' }}</strong><small>{{ applicantRegistration?.dokumenPendukung || 'Belum dilampirkan' }}</small></span></div></div><p v-if="!applicantRegistration">Data registrasi pendaftar belum ditemukan. Verifikasi dokumen melalui berkas pengajuan yang tersedia.</p></div>
           <button class="btn ghost applicant-back" type="button" @click="mode = mode === 'pemohon-lokasi' ? 'lokasi' : 'detail'">{{ mode === 'pemohon-lokasi' ? 'Kembali ke lokasi lapak' : 'Kembali ke detail pengajuan' }}</button>
         </section>
         
@@ -492,6 +503,22 @@ const proses = () => {
 .applicant-info-grid > div { display: grid; min-width: 0; gap: 4px; }
 .applicant-info-grid > div > strong { overflow-wrap: anywhere; color: #4e5e50; font-size: .77rem; }
 .applicant-info-grid .applicant-goods { grid-column: 1 / -1; }
+.applicant-info-grid .applicant-address { grid-column: 1 / -1; }
+.applicant-detail-link { display: inline-flex; align-items: center; gap: 7px; border: 0; padding: 0; color: #496c4d; background: transparent; font-size: .76rem; font-weight: 750; cursor: pointer; }
+.applicant-detail-link:hover { color: #2f5135; text-decoration: underline; }
+.supporting-documents { display: grid; gap: 11px; padding: 14px; border-radius: 9px; background: #f1f5ef; }
+.documents-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.documents-heading > span { color: #536653; font-size: .64rem; font-weight: 800; letter-spacing: .08em; }
+.documents-heading small { color: #879287; font-size: .68rem; }
+.supporting-documents .document-preview { overflow: hidden; max-height: 180px; border-radius: 7px; background: #dfe8de; }
+.supporting-documents .document-preview img { display: block; width: 100%; max-height: 180px; object-fit: contain; }
+.document-list { display: grid; gap: 8px; }
+.document-list > div { display: flex; align-items: center; gap: 9px; min-width: 0; padding: 9px; border-radius: 7px; background: #fff; }
+.document-mark { display: grid; place-items: center; flex: 0 0 28px; width: 28px; height: 28px; border-radius: 6px; color: #496c4d; background: #e2eee1; }
+.document-list > div > span:last-child { display: grid; gap: 2px; min-width: 0; }
+.document-list strong { overflow-wrap: anywhere; color: #4e5e50; font-size: .74rem; }
+.document-list small { overflow-wrap: anywhere; color: #879287; font-size: .68rem; }
+.supporting-documents > p { margin: 0; color: #7a857a; font-size: .72rem; line-height: 1.5; }
 .applicant-goods > p { color: #818c82; font-size: .74rem; }
 .applicant-back { width: 100%; min-height: 39px; border-color: #e2e7e0; font-size: .76rem; }
 .location-detail { padding: 13px; border: 1px solid #e7ece5; border-radius: 10px; background: #fcfdfb; }

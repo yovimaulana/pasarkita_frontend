@@ -61,7 +61,9 @@ const submit = () => {
     alasan: '',
     oleh: '',
     diajukanPada: new Date().toISOString(),
-    fotoKtp: documents.ktp?.type?.startsWith('image/') ? URL.createObjectURL(documents.ktp) : ''
+    fotoKtp: documents.ktp?.type?.startsWith('image/') ? URL.createObjectURL(documents.ktp) : '',
+    dokumenPendukung: documents.roleDocument?.name || '',
+    fotoDokumenPendukung: documents.roleDocument?.type?.startsWith('image/') ? URL.createObjectURL(documents.roleDocument) : ''
   }
   db.registrasi.unshift(registration)
   login(registration)
