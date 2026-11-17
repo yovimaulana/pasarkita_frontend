@@ -4,12 +4,14 @@ import { db } from '@/services/store'
 import { toast } from '@/composables/useToast'
 import Modal from '@/components/Modal.vue'
 const name = ref('')
+const unit = ref('kg')
 const category = ref(db.kategoriKomoditas[0] || '')
 const newCategory = ref('')
 const search = ref('')
 const selectedCategory = ref('Semua kategori')
 const editingItem = ref(null)
 const editName = ref('')
+const editUnit = ref('')
 const editCategory = ref('')
 const deleteTarget = ref(null)
 const editingCategory = ref(null)
@@ -26,7 +28,7 @@ const visibleItems = computed(() => {
   const term = search.value.trim().toLocaleLowerCase('id')
   return db.komoditas.map((item, index) => ({ item, index })).filter(({ item }) =>
     (selectedCategory.value === 'Semua kategori' || item.kat === selectedCategory.value) &&
-    (!term || [item.nama, item.kat].some(value => String(value || '').toLocaleLowerCase('id').includes(term)))
+    (!term || [item.nama, item.kat, item.satuan].some(value => String(value || '').toLocaleLowerCase('id').includes(term)))
   )
 })
 const totalPages = computed(() => Math.max(1, Math.ceil(visibleItems.value.length / pageSize.value)))
@@ -43,12 +45,15 @@ const isDuplicate = (value, except = null) => db.komoditas.some(item =>
 )
 const addItem = () => {
   const cleanName = name.value.trim()
+  const cleanUnit = unit.value.trim().toLocaleLowerCase('id')
   if (!cleanName) return toast('Nama komoditas wajib diisi.', 'err')
+  if (!cleanUnit) return toast('Satuan komoditas wajib diisi.', 'err')
   if (!category.value) return toast('Pilih kategori komoditas.', 'err')
   if (isDuplicate(cleanName)) return toast('Komoditas dengan nama tersebut sudah tersedia.', 'err')
-  db.komoditas.push({ nama: cleanName, kat: category.value })
+  db.komoditas.push({ nama: cleanName, kat: category.value, satuan: cleanUnit })
   page.value = totalPages.value
   name.value = ''
+  unit.value = 'kg'
   toast('Komoditas berhasil ditambahkan.')
 }
 const addCategory = () => {
@@ -93,14 +98,17 @@ const confirmDeleteCategory = () => {
   toast('Kategori berhasil dihapus.')
   deleteCategoryTarget.value = null
 }
-const beginEdit = item => { editingItem.value = item; editName.value = item.nama; editCategory.value = item.kat }
-const cancelEdit = () => { editingItem.value = null; editName.value = ''; editCategory.value = '' }
+const beginEdit = item => { editingItem.value = item; editName.value = item.nama; editUnit.value = item.satuan || 'kg'; editCategory.value = item.kat }
+const cancelEdit = () => { editingItem.value = null; editName.value = ''; editUnit.value = ''; editCategory.value = '' }
 const saveEdit = item => {
   const cleanName = editName.value.trim()
+  const cleanUnit = editUnit.value.trim().toLocaleLowerCase('id')
   if (!cleanName) return toast('Nama komoditas wajib diisi.', 'err')
+  if (!cleanUnit) return toast('Satuan komoditas wajib diisi.', 'err')
   if (!editCategory.value) return toast('Pilih kategori komoditas.', 'err')
   if (isDuplicate(cleanName, item)) return toast('Komoditas dengan nama tersebut sudah tersedia.', 'err')
   item.nama = cleanName
+  item.satuan = cleanUnit
   item.kat = editCategory.value
   cancelEdit()
   toast('Perubahan komoditas disimpan.')
@@ -130,16 +138,16 @@ const confirmDelete = () => {
     <div class="catalog-layout">
       <section class="add-panel" aria-labelledby="add-heading">
         <header><p class="panel-kicker">TAMBAH KE KATALOG</p><h2 id="add-heading">Komoditas baru</h2><p>Masukkan nama dan pilih kelompok barangnya.</p></header>
-        <form class="add-form" @submit.prevent="addItem"><label class="field-label" for="commodity-name">Nama komoditas</label><input id="commodity-name" v-model="name" type="text" maxlength="80" placeholder="Contoh: Cabai rawit hijau" autocomplete="off"><label class="field-label" for="commodity-category">Kategori</label><select id="commodity-category" v-model="category"><option v-for="item in categoryOptions" :key="item" :value="item">{{ item }}</option></select><button class="add-button" type="submit">Tambah komoditas <span aria-hidden="true">＋</span></button></form>
+        <form class="add-form" @submit.prevent="addItem"><label class="field-label" for="commodity-name">Nama komoditas</label><input id="commodity-name" v-model="name" type="text" maxlength="80" placeholder="Contoh: Cabai rawit hijau" autocomplete="off"><label class="field-label" for="commodity-unit">Satuan</label><input id="commodity-unit" v-model="unit" type="text" maxlength="20" placeholder="Contoh: kg, ons, ikat" autocomplete="off" required><small class="field-help">Masukkan satuan harga atau penjualan, misalnya kg, ons, liter, atau ikat.</small><label class="field-label" for="commodity-category">Kategori</label><select id="commodity-category" v-model="category"><option v-for="item in categoryOptions" :key="item" :value="item">{{ item }}</option></select><button class="add-button" type="submit">Tambah komoditas <span aria-hidden="true">＋</span></button></form>
       </section>
       <section class="catalog-panel" aria-labelledby="catalog-heading">
         <header class="catalog-panel-heading"><div><h2 id="catalog-heading">Daftar komoditas</h2><p>Perbarui data katalog yang digunakan di seluruh halaman pasar.</p></div><span class="result-count">{{ visibleItems.length }} dari {{ db.komoditas.length }}</span></header>
         <div class="catalog-controls"><label class="catalog-search"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.7" cy="8.7" r="5.7"></circle><path d="m13 13 4 4"></path></svg><input v-model="search" type="search" placeholder="Cari komoditas atau kategori…" aria-label="Cari komoditas"></label><label class="category-filter"><span>Kelompok</span><select v-model="selectedCategory" aria-label="Filter kategori"><option>Semua kategori</option><option v-for="item in categoryOptions" :key="item" :value="item">{{ item }}</option></select></label></div>
         <div v-if="visibleItems.length" class="catalog-table-wrap"><table class="catalog-table">
-          <thead><tr><th scope="col">Nama komoditas</th><th scope="col">Kategori</th><th scope="col" class="actions-heading">Tindakan</th></tr></thead>
+          <thead><tr><th scope="col">Nama komoditas</th><th scope="col">Satuan</th><th scope="col">Kategori</th><th scope="col" class="actions-heading">Tindakan</th></tr></thead>
           <tbody><tr v-for="{ item, index } in paginatedItems" :key="item.nama + index" :class="{ editing: editingItem === item }">
-            <template v-if="editingItem === item"><td><label class="visually-hidden" :for="'edit-name-' + index">Nama komoditas</label><input :id="'edit-name-' + index" v-model="editName" class="edit-input" maxlength="80" @keyup.enter="saveEdit(item)"></td><td><label class="visually-hidden" :for="'edit-category-' + index">Kategori</label><select :id="'edit-category-' + index" v-model="editCategory" class="edit-input"><option v-for="option in categoryOptions" :key="option" :value="option">{{ option }}</option></select></td><td class="row-actions"><button class="row-action save-row-action" type="button" @click="saveEdit(item)">Simpan</button><button class="row-action" type="button" @click="cancelEdit">Batal</button></td></template>
-            <template v-else><td><strong class="commodity-name">{{ item.nama }}</strong></td><td><span class="category-name">{{ item.kat }}</span></td><td class="row-actions"><button class="row-action" type="button" @click="beginEdit(item)">Ubah</button><button class="row-action delete-row-action" type="button" @click="deleteTarget = item">Hapus</button></td></template>
+            <template v-if="editingItem === item"><td><label class="visually-hidden" :for="'edit-name-' + index">Nama komoditas</label><input :id="'edit-name-' + index" v-model="editName" class="edit-input" maxlength="80" @keyup.enter="saveEdit(item)"></td><td><label class="visually-hidden" :for="'edit-unit-' + index">Satuan komoditas</label><input :id="'edit-unit-' + index" v-model="editUnit" class="edit-input" maxlength="20" placeholder="kg, ons, ikat" @keyup.enter="saveEdit(item)"></td><td><label class="visually-hidden" :for="'edit-category-' + index">Kategori</label><select :id="'edit-category-' + index" v-model="editCategory" class="edit-input"><option v-for="option in categoryOptions" :key="option" :value="option">{{ option }}</option></select></td><td class="row-actions"><button class="row-action save-row-action" type="button" @click="saveEdit(item)">Simpan</button><button class="row-action" type="button" @click="cancelEdit">Batal</button></td></template>
+            <template v-else><td><strong class="commodity-name">{{ item.nama }}</strong></td><td><span class="unit-name">{{ item.satuan || 'kg' }}</span></td><td><span class="category-name">{{ item.kat }}</span></td><td class="row-actions"><button class="row-action" type="button" @click="beginEdit(item)">Ubah</button><button class="row-action delete-row-action" type="button" @click="deleteTarget = item">Hapus</button></td></template>
           </tr></tbody>
         </table></div>
         <footer v-if="visibleItems.length" class="catalog-pagination">
@@ -174,7 +182,7 @@ const confirmDelete = () => {
 .catalog-count { display:flex; align-items:center; gap:15px; padding:10px 13px; border:1px solid var(--line); border-radius:9px; background:#fff; }.catalog-count>div { display:grid; gap:2px; }.catalog-count strong { color:#3c5140; font-size:1.02rem; font-variant-numeric:tabular-nums; }.catalog-count span { color:#849085; font-size:.63rem; }.catalog-count i { width:1px; height:29px; background:#e8ede6; }
 .catalog-layout { display:grid; grid-template-columns:minmax(230px,290px) minmax(0,1fr); align-items:start; gap:16px; }.add-panel,.catalog-panel { min-width:0; border:1px solid var(--line); border-radius:12px; background:#fff; }.add-panel { padding:17px; background:#f9fbf8; }.catalog-panel { overflow:hidden; }
 .panel-kicker { margin-bottom:6px; font-size:.56rem; }.add-panel h2,.catalog-panel h2 { color:#354a38; font-size:1rem; }.add-panel header>p:last-child,.catalog-panel-heading p { margin-top:5px; color:#849085; font-size:.68rem; line-height:1.45; }
-.add-form { display:grid; gap:7px; margin-top:17px; }.field-label { margin-top:5px; color:#647266; font-size:.66rem; font-weight:650; }
+.add-form { display:grid; gap:7px; margin-top:17px; }.field-label { margin-top:5px; color:#647266; font-size:.66rem; font-weight:650; }.field-help { margin-top:-3px; color:#879287; font-size:.62rem; line-height:1.45; }
 .add-form input,.add-form select,.edit-input { width:100%; min-height:37px; padding:8px 9px; border:1px solid #dfe6dd; border-radius:7px; outline:none; background:#fff; color:#3c4f3e; font:inherit; font-size:.7rem; }.add-form input:focus,.add-form select:focus,.edit-input:focus { border-color:#8da98b; box-shadow:0 0 0 3px #edf4eb; }
 .add-button { display:flex; min-height:37px; align-items:center; justify-content:space-between; gap:8px; margin-top:7px; padding:7px 10px; border:1px solid var(--green); border-radius:7px; background:var(--green); color:#fff; font-size:.69rem; font-weight:650; transition:background .14s ease; }.add-button:hover { background:#3e6042; }
 .catalog-panel-heading { display:flex; align-items:flex-end; justify-content:space-between; gap:12px; padding:16px 17px 12px; }.result-count { padding:4px 7px; border-radius:5px; background:#f1f4ef; color:#718071; font-size:.62rem; white-space:nowrap; }
@@ -182,7 +190,7 @@ const confirmDelete = () => {
 .category-filter { display:flex; align-items:center; gap:7px; }.category-filter>span { color:#8b958b; font-size:.63rem; }.category-filter select { max-width:190px; min-height:35px; padding:6px 25px 6px 8px; border:1px solid #e1e6df; border-radius:7px; background:#fff; color:#58695a; font-size:.66rem; }
 .catalog-table-wrap { overflow-x:auto; }.catalog-table { width:100%; border-collapse:collapse; text-align:left; }.catalog-table th { padding:9px 12px; color:#899389; font-size:.61rem; font-weight:600; }.catalog-table td { padding:8px 12px; border-top:1px solid #edf0eb; color:#4c5e4e; font-size:.7rem; }.catalog-table tbody tr:hover { background:#fafcf9; }.catalog-table tbody tr.editing { background:#f7faf6; }
 .catalog-pagination { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:51px; padding:8px 13px; border-top:1px solid #edf0eb; color:#7e897f; font-size:.63rem; }.pagination-controls { display:flex; align-items:center; gap:6px; }.pagination-controls > label { display:flex; align-items:center; gap:5px; margin-right:5px; color:#879187; }.pagination-controls select { min-height:28px; padding:3px 6px; border:1px solid #e1e6df; border-radius:5px; background:#fff; color:#59695a; font-size:.62rem; }.pagination-controls > button { display:grid; width:28px; height:28px; place-items:center; border:1px solid #e1e7df; border-radius:6px; background:#fff; color:#557456; font-size:1rem; }.pagination-controls > button:hover:not(:disabled) { background:#f4f8f2; }.pagination-controls > button:disabled { color:#b0b8af; cursor:not-allowed; }.page-indicator { min-width:88px; color:#647266; text-align:center; font-variant-numeric:tabular-nums; }
-.commodity-name { color:#384b3b; font-size:.72rem; font-weight:650; }.category-name { color:#758176; font-size:.66rem; }.actions-heading { width:145px; text-align:right; }.row-actions { display:flex; justify-content:flex-end; gap:5px; white-space:nowrap; }
+.commodity-name { color:#384b3b; font-size:.72rem; font-weight:650; }.unit-name { display:inline-flex; border-radius:5px; padding:4px 7px; color:#4d7653; background:#eef5ed; font-size:.66rem; font-weight:700; }.category-name { color:#758176; font-size:.66rem; }.actions-heading { width:145px; text-align:right; }.row-actions { display:flex; justify-content:flex-end; gap:5px; white-space:nowrap; }
 .row-action { min-height:28px; padding:4px 7px; border:1px solid transparent; border-radius:5px; background:transparent; color:#5f795f; font-size:.63rem; font-weight:650; transition:background .14s ease; }.row-action:hover { border-color:#e0e8dd; background:#f5f8f3; }.row-action.save-row-action { border-color:#dce8da; background:#f2f7f0; color:#4b704e; }.row-action.delete-row-action { color:#927064; }.edit-input { min-height:32px; padding:5px 7px; font-size:.66rem; }
 .catalog-empty { display:grid; justify-items:center; gap:6px; padding:38px 16px; text-align:center; }.catalog-empty strong { color:#48594a; font-size:.81rem; }.catalog-empty p { color:#859085; font-size:.67rem; }.catalog-empty button { padding:5px 8px; border:1px solid #e1e8df; border-radius:6px; background:#fff; color:#5a775d; font-size:.64rem; }
 .category-panel { overflow:hidden; border:1px solid var(--line); border-radius:12px; background:#fff; }.category-panel-heading { display:flex; align-items:flex-end; justify-content:space-between; gap:12px; padding:16px 17px 12px; border-bottom:1px solid #edf0eb; }.category-panel-heading h2 { color:#354a38; font-size:1rem; }.category-panel-heading > div > p:last-child { max-width:78ch; margin-top:5px; color:#849085; font-size:.67rem; line-height:1.45; }

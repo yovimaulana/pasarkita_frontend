@@ -89,7 +89,7 @@ export const db = reactive({
     { id: 't4', judul: 'Lampu lorong C padam', kat: 'Kelistrikan', urgSistem: 'Rendah', urgUser: 'Rendah', status: 'SELESAI', lok: 'Blok C', desk: 'Lorong gelap sore hari.', pelapor: 'Bu Sri', progres: [{ t: '25 Okt 2026', oleh: 'Dina (Petugas)', txt: 'Lampu diganti.' }], komentar: [] }],
   cluster: [{ id: 1, baru: 't5', lama: 't3', skor: 87 }],
   kategoriKomoditas: Object.keys(KOMODITAS),
-  komoditas: Object.entries(KOMODITAS).flatMap(([kat, l]) => l.map(nama => ({ nama, kat }))),
+  komoditas: Object.entries(KOMODITAS).flatMap(([kat, l]) => l.map(nama => ({ nama, kat, satuan: 'kg' }))),
   pengumuman: clone(pengumuman).map(p => ({ ...p, aktif: true })),
   hargaInput: {}, riwayat: harga
 })
