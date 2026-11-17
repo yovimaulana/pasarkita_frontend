@@ -11,6 +11,7 @@ const documents = reactive({ ktp: null, roleDocument: null })
 const done = ref(false)
 const tried = ref(false)
 const showPassword = ref(false)
+const termsAccepted = ref(false)
 const ktpInput = ref(null)
 const roleDocumentInput = ref(null)
 
@@ -42,6 +43,10 @@ const passwordChecks = computed(() => [
 const documentAccept = 'image/*,.pdf'
 const submit = () => {
   tried.value = true
+  if (!termsAccepted.value) {
+    toast('Anda harus menyetujui syarat dan ketentuan terlebih dahulu.', 'err')
+    return
+  }
   if (invalid.value) return
   login({
     nama: form.nama.trim(),
@@ -128,6 +133,23 @@ watch(() => form.role, () => {
             </fieldset>
 
             <div v-if="tried && invalid" class="form-alert" role="alert"><span>!</span><p>Periksa kembali data dan dokumen yang bertanda merah sebelum mengirim.</p></div>
+            <div class="terms-consent" :class="{ invalid: tried && !termsAccepted }">
+              <label class="terms-check" for="reg-terms">
+                <input id="reg-terms" v-model="termsAccepted" type="checkbox" :aria-invalid="Boolean(tried && !termsAccepted)" aria-describedby="terms-description terms-error">
+                <span class="custom-checkbox" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="m3 8 3 3 7-7"/></svg></span>
+                <span id="terms-description">Saya menyetujui <strong>syarat dan ketentuan</strong> pendaftaran PasarKita.</span>
+              </label>
+              <details class="terms-details">
+                <summary>Baca syarat dan ketentuan</summary>
+                <ul>
+                  <li>Data yang diberikan harus benar dan sesuai dengan identitas pemohon.</li>
+                  <li>Dokumen digunakan hanya untuk proses verifikasi akun oleh UPT Pasar.</li>
+                  <li>Akun dapat ditolak atau diminta diperbaiki jika data tidak sesuai.</li>
+                  <li>Pemohon bertanggung jawab menjaga kerahasiaan akun setelah disetujui.</li>
+                </ul>
+              </details>
+              <small v-if="tried && !termsAccepted" id="terms-error" class="field-error" role="alert">Persetujuan syarat dan ketentuan wajib dilakukan.</small>
+            </div>
             <button class="register-submit" type="submit"><span>Kirim pendaftaran</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
             <p class="form-privacy">Data dan dokumen digunakan untuk proses verifikasi akun PasarKita.</p>
           </form>
@@ -235,6 +257,20 @@ watch(() => form.role, () => {
 .form-alert { display:flex; align-items:center; gap:9px; border-radius:7px; padding:9px 10px; color:#874536; background:#fbefeb; }
 .form-alert > span { display:grid; width:19px; height:19px; flex:none; place-items:center; border-radius:50%; color:#fff; background:#aa604d; font-size:12px; font-weight:700; }
 .form-alert p { font-size:12px; line-height:1.4; }
+.terms-consent { display:grid; gap:7px; color:#536456; }
+.terms-consent.invalid { color:#8f493d; }
+.terms-check { display:flex; align-items:flex-start; gap:9px; cursor:pointer; font-size:12px; line-height:1.45; }
+.terms-check input { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+.custom-checkbox { display:grid; width:18px; height:18px; flex:none; place-items:center; margin-top:1px; border-radius:4px; background:#e8f0e5; color:#fff; }
+.custom-checkbox svg { width:13px; height:13px; fill:none; stroke:currentColor; stroke-linecap:round; stroke-linejoin:round; stroke-width:2; }
+.terms-check input:checked + .custom-checkbox { border-color:#39734a; background:#39734a; }
+.terms-check input:focus-visible + .custom-checkbox { outline:3px solid #e9f2e7; outline-offset:2px; }
+.terms-check strong { color:#315f3b; font-weight:700; }
+.terms-consent.invalid .custom-checkbox { background:#f8e8e3; }
+.terms-details { margin-left:27px; color:#68776a; font-size:11px; }
+.terms-details summary { width:max-content; color:#39734a; font-weight:700; cursor:pointer; }
+.terms-details ul { display:grid; gap:4px; margin:7px 0 0; padding-left:17px; line-height:1.45; }
+.terms-details li::marker { color:#8ba48a; }
 .register-submit { display:flex; width:100%; min-height:46px; align-items:center; justify-content:center; gap:9px; border:0; border-radius:7px; color:#fff; background:#39734a; font-size:14px; font-weight:700; transition:background .16s,transform .16s; }
 .register-submit:hover { transform:translateY(-1px); background:#285d3a; }
 .register-submit:active { transform:translateY(0) scale(.99); }
