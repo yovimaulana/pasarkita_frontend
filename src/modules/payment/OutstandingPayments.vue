@@ -4,6 +4,7 @@ import { db, expirePendingInvoices } from '@/services/store'
 import { rupiah } from '@/services/mock'
 import { paymentFine, paymentLateDays, paymentTotal, paymentWindow } from '@/services/paymentRules'
 import StallMap from '@/components/StallMap.vue'
+import Modal from '@/components/Modal.vue'
 import { useAuth } from '@/composables/useAuth'
 import { toast } from '@/composables/useToast'
 
@@ -26,6 +27,7 @@ const offlineProofName = ref('')
 const offlineProofInput = ref(null)
 const lastRecordedPayment = ref(null)
 const invoiceRevision = ref(0)
+const confirmationOpen = ref(false)
 const offlineBanks = [
   { id: 'BRI', nama: 'Bank BRI', nomor: '0000-01-000000-00-0', atasNama: 'UPT Pasar Kita' },
   { id: 'BNI', nama: 'Bank BNI', nomor: '0000-0000-0000-000', atasNama: 'UPT Pasar Kita' },
@@ -116,8 +118,10 @@ const offlinePaymentTimestamp = computed(() => {
   return new Date(year, month - 1, day, 12).getTime()
 })
 const offlineFine = computed(() => offlineInvoice.value ? paymentFine(offlineInvoice.value, offlinePaymentTimestamp.value) : 0)
-const offlineBaseTotal = computed(() => offlineInvoice.value ? paymentTotal(offlineInvoice.value, offlinePaymentTimestamp.value) : 0)
-const offlineAmount = computed(() => offlineBaseTotal.value + (['QR_STATIS', 'TRANSFER'].includes(offlineMethod.value) ? offlineUniqueCode.value : 0))
+const offlineBaseTotal = computed(() => offlineInvoice.value ? (offlineInvoice.value.nominal || 0) : 0)
+const offlineSubtotal = computed(() => offlineBaseTotal.value + offlineFine.value)
+const offlineUniqueContribution = computed(() => ['QR_STATIS', 'TRANSFER'].includes(offlineMethod.value) ? offlineUniqueCode.value : 0)
+const offlineAmount = computed(() => offlineSubtotal.value + offlineUniqueContribution.value)
 const selectedOfflineBank = computed(() => offlineBanks.find(bank => bank.id === offlineBankId.value) || offlineBanks[0])
 const offlineQrCells = computed(() => {
   const seed = [...(offlineInvoiceId.value + offlineAmount.value)].reduce((sum, char) => sum * 31 + char.charCodeAt(0), 7)
@@ -253,6 +257,17 @@ const saveOfflinePayment = () => {
   closeOfflineForm()
   toast('Pembayaran offline berhasil dicatat beserta bukti dan petugas pencatat.')
 }
+const requestSaveOfflinePayment = () => {
+  if (!offlineInvoice.value || !offlineProof.value) return
+  confirmationOpen.value = true
+}
+const confirmSaveOfflinePayment = () => {
+  confirmationOpen.value = false
+  saveOfflinePayment()
+}
+const cancelSaveOfflinePayment = () => {
+  confirmationOpen.value = false
+}
 const clearFilters = () => {
   query.value = ''
   typeFilter.value = 'SEMUA'
@@ -354,7 +369,7 @@ onActivated(refreshInvoices)
             <div><p>PENCATATAN PETUGAS</p><h2 id="offline-modal-title">Pembayaran offline</h2><span>{{ offlineInvoice.id }} · {{ offlineInvoice.kode || 'Retribusi pasar' }}</span></div>
             <button type="button" class="offline-close" aria-label="Tutup form" @click="closeOfflineForm">×</button>
           </header>
-          <form class="offline-form" @submit.prevent="saveOfflinePayment">
+          <form class="offline-form" @submit.prevent="requestSaveOfflinePayment">
             <section class="offline-bill-summary" aria-label="Detail tagihan">
               <div><span>{{ paymentKind(offlineInvoice) }}</span><strong>{{ offlineInvoice.nama || 'Pedagang' }}</strong><small>{{ offlineInvoice.pemohon || 'Nama pedagang belum tercatat' }} · {{ offlineInvoice.lokasi || selectedStall?.lokasi || 'Lokasi lapak' }}</small></div>
               <div class="offline-breakdown">
@@ -362,7 +377,7 @@ onActivated(refreshInvoices)
                 <span><small>Batas pembayaran</small><b>{{ formatDate(offlineInvoice.batasPembayaran) }}</b></span>
                 <span><small>Nilai retribusi</small><b>{{ rupiah(offlineInvoice.nominal) }}</b></span>
                 <span><small>Denda saat tanggal bayar</small><b>{{ offlineFine ? rupiah(offlineFine) : 'Tidak ada' }}</b></span>
-                <strong><span>Total tagihan</span>{{ rupiah(offlineBaseTotal) }}</strong>
+                <strong><span>Tagihan + denda</span>{{ rupiah(offlineSubtotal) }}</strong>
               </div>
             </section>
 
@@ -387,7 +402,7 @@ onActivated(refreshInvoices)
 
             <section class="offline-amount-panel" :class="{ 'cash-amount': offlineMethod === 'CASH' }">
               <div v-if="offlineMethod !== 'CASH'" class="verification-code"><span>Kode unik verifikasi</span><strong>+{{ offlineUniqueCode }}</strong><small>Tambahkan ke nominal transfer agar pembayaran mudah dicocokkan.</small></div>
-              <div class="offline-final-total"><span>Total yang dibayarkan</span><strong>{{ rupiah(offlineAmount) }}</strong><small>{{ rupiah(offlineBaseTotal) }}{{ offlineMethod !== 'CASH' ? ` + kode unik ${offlineUniqueCode}` : '' }}</small></div>
+              <div class="offline-final-total"><span>Total yang dibayarkan</span><strong>{{ rupiah(offlineAmount) }}</strong><small>{{ rupiah(offlineBaseTotal) }} + denda {{ rupiah(offlineFine) }}{{ offlineUniqueContribution ? ` + kode unik ${offlineUniqueContribution}` : '' }}</small></div>
             </section>
 
             <label class="offline-field evidence-field"><span>{{ offlineMethod === 'CASH' ? 'Foto uang yang diterima' : 'Foto bukti transfer / pembayaran' }} <i>*</i></span><small>{{ offlineMethod === 'CASH' ? 'Pastikan nominal uang terlihat jelas.' : 'Unggah bukti transaksi dari pedagang, maksimal 5 MB.' }}</small>
@@ -401,6 +416,20 @@ onActivated(refreshInvoices)
         </section>
       </div>
     </Teleport>
+    <Modal :open="confirmationOpen" title="Konfirmasi pencatatan pembayaran" @close="cancelSaveOfflinePayment">
+      <div class="payment-confirmation">
+        <p>Pastikan data berikut sudah sesuai sebelum pembayaran disimpan ke riwayat.</p>
+        <dl>
+          <div><dt>Invoice</dt><dd>{{ offlineInvoice?.id }}</dd></div>
+          <div><dt>Pedagang</dt><dd>{{ offlineInvoice?.pemohon || '—' }}</dd></div>
+          <div><dt>Metode</dt><dd>{{ offlineMethod === 'QR_STATIS' ? 'QR Statis' : offlineMethod === 'TRANSFER' ? 'Transfer Rekening' : 'Bayar Cash' }}</dd></div>
+          <div><dt>Total dibayarkan</dt><dd>{{ rupiah(offlineAmount) }}</dd></div>
+          <div><dt>Bukti pembayaran</dt><dd>{{ offlineProofName || 'Sudah diunggah' }}</dd></div>
+        </dl>
+        <div class="payment-confirmation-note"><span>i</span><p>Rumus total: {{ rupiah(offlineBaseTotal) }} tagihan + {{ rupiah(offlineFine) }} denda{{ offlineUniqueContribution ? ` + ${rupiah(offlineUniqueContribution)} kode unik` : '' }} = <strong>{{ rupiah(offlineAmount) }}</strong>. Setelah dikonfirmasi, status tagihan berubah menjadi selesai dan tidak dapat dicatat ulang.</p></div>
+        <footer><button type="button" class="offline-cancel" @click="cancelSaveOfflinePayment">Periksa lagi</button><button type="button" class="offline-submit" @click="confirmSaveOfflinePayment">Ya, simpan pembayaran</button></footer>
+      </div>
+    </Modal>
   </main>
 </template>
 
@@ -571,6 +600,18 @@ onActivated(refreshInvoices)
 .offline-form-footer > p { color:#899489; font-size:9px; }
 .offline-form-footer > p strong { color:#4d654f; }
 .staff-flag { display:inline-flex; margin-right:5px; padding:3px 5px; border-radius:4px; background:#e4efe2; color:#4c754f; font-size:8px; font-weight:750; letter-spacing:.05em; }
+.payment-confirmation { display:grid; gap:13px; }
+.payment-confirmation > p { color:#718073; font-size:10px; line-height:1.5; }
+.payment-confirmation dl { display:grid; gap:8px; border-radius:8px; padding:11px; background:#f5f8f3; }
+.payment-confirmation dl div { display:flex; justify-content:space-between; gap:12px; }
+.payment-confirmation dt { color:#89958b; font-size:9px; }
+.payment-confirmation dd { color:#3e5541; font-size:9px; font-weight:700; text-align:right; }
+.payment-confirmation-note { display:flex; align-items:flex-start; gap:7px; border-radius:7px; padding:9px; color:#7a6844; background:#fff8e9; }
+.payment-confirmation-note span { display:grid; width:15px; height:15px; flex:none; place-items:center; border-radius:50%; color:#fff; background:#b68a3a; font-size:9px; font-weight:700; }
+.payment-confirmation-note p { font-size:8px; line-height:1.45; }
+.payment-confirmation-note strong { color:#6f592d; }
+.payment-confirmation footer { display:flex; justify-content:flex-end; gap:8px; }
+:deep(.modal) { z-index:1100; }
 .offline-form-footer > div { display:flex; gap:8px; }
 .offline-cancel,.offline-submit { min-height:36px; border-radius:7px; padding:0 13px; font-size:9px; font-weight:700; }
 .offline-cancel { border:1px solid #dfe6dc; color:#536454; background:#fff; }
