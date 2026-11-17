@@ -8,6 +8,7 @@ const { user, login } = useAuth()
 const showPassword = ref(false)
 const showCurrentPassword = ref(false)
 const formError = ref('')
+const attempted = ref(false)
 const saved = ref(false)
 const original = computed(() => user.value || {})
 const form = reactive({ nama: original.value.nama || '', wa: original.value.wa || '', currentPassword: '', password: '' })
@@ -17,29 +18,42 @@ const normalizedWhatsApp = value => value.replace(/[\s()-]/g, '')
 const normalizedName = value => (value || '').replace(/\s*\([^)]*\)$/, '').trim().toLocaleLowerCase('id')
 const passwordValid = value => value.length >= 8 && /[^A-Za-z0-9]/.test(value)
 const isDirty = computed(() => form.nama !== (original.value.nama || '') || form.wa !== (original.value.wa || '') || !!form.password)
+const fieldErrors = computed(() => {
+  if (!attempted.value) return {}
+  const phone = normalizedWhatsApp(form.wa)
+  return {
+    nama: !form.nama.trim() ? 'Nama lengkap wajib diisi.' : '',
+    wa: phone && !/^\+?\d{9,15}$/.test(phone) ? 'Masukkan nomor WhatsApp yang valid, termasuk kode negara bila diperlukan.' : '',
+    currentPassword: form.password && !form.currentPassword
+      ? 'Masukkan kata sandi lama untuk mengonfirmasi perubahan.'
+      : form.password && form.currentPassword !== original.value.password
+        ? 'Kata sandi lama yang Anda masukkan tidak sesuai.'
+        : '',
+    password: form.password && !passwordValid(form.password)
+      ? 'Kata sandi harus minimal 8 karakter dan memuat karakter spesial.'
+      : ''
+  }
+})
 
 const save = () => {
+  attempted.value = true
   formError.value = ''
   const name = form.nama.trim()
   const phone = normalizedWhatsApp(form.wa)
-  if (!name) {
-    formError.value = 'Nama lengkap wajib diisi.'
+  if (fieldErrors.value.nama) {
+    formError.value = fieldErrors.value.nama
     return toast(formError.value, 'err')
   }
-  if (phone && !/^\+?\d{9,15}$/.test(phone)) {
-    formError.value = 'Masukkan nomor WhatsApp yang valid, termasuk kode negara bila diperlukan.'
+  if (fieldErrors.value.wa) {
+    formError.value = fieldErrors.value.wa
     return toast(formError.value, 'err')
   }
-  if (form.password && !passwordValid(form.password)) {
-    formError.value = 'Kata sandi harus minimal 8 karakter dan memuat karakter spesial.'
+  if (fieldErrors.value.password) {
+    formError.value = fieldErrors.value.password
     return toast(formError.value, 'err')
   }
-  if (form.password && !form.currentPassword) {
-    formError.value = 'Masukkan kata sandi lama untuk mengonfirmasi perubahan.'
-    return toast(formError.value, 'err')
-  }
-  if (form.password && form.currentPassword !== original.value.password) {
-    formError.value = 'Kata sandi lama yang Anda masukkan tidak sesuai.'
+  if (fieldErrors.value.currentPassword) {
+    formError.value = fieldErrors.value.currentPassword
     return toast(formError.value, 'err')
   }
 
@@ -87,7 +101,7 @@ const save = () => {
         <section id="profile-info" class="settings-section">
           <div class="section-intro"><span class="section-number">01</span><div><h2>Informasi profil</h2><p>Informasi dasar yang digunakan pada layanan pasar.</p></div></div>
           <div class="section-fields">
-            <label class="account-field"><span>Nama lengkap <b>*</b></span><input v-model="form.nama" type="text" autocomplete="name" placeholder="Nama sesuai identitas" required><small>Gunakan nama yang terdaftar pada identitas Anda.</small></label>
+            <label class="account-field"><span>Nama lengkap <b>*</b></span><input v-model="form.nama" type="text" autocomplete="name" placeholder="Nama sesuai identitas" required :aria-invalid="Boolean(fieldErrors.nama)" aria-describedby="name-error"><small>Gunakan nama yang terdaftar pada identitas Anda.</small><span v-if="fieldErrors.nama" id="name-error" class="inline-error" role="alert">{{ fieldErrors.nama }}</span></label>
             <label class="account-field"><span>Nomor Induk Kependudukan</span><div class="readonly-input"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="2"></rect><circle cx="7" cy="9" r="1.5"></circle><path d="M5 13c.5-1.2 1.2-1.7 2-1.7s1.5.5 2 1.7m2-4h4m-4 3h4"></path></svg><span>{{ original.nik || 'Belum tersedia' }}</span><span class="readonly-tag">TERKUNCI</span></div><small>NIK tidak dapat diubah dari pengaturan profil.</small></label>
           </div>
         </section>
@@ -95,15 +109,15 @@ const save = () => {
         <section id="contact-info" class="settings-section">
           <div class="section-intro"><span class="section-number">02</span><div><h2>Informasi kontak</h2><p>Kontak yang bisa dihubungi terkait kegiatan pasar.</p></div></div>
           <div class="section-fields">
-            <label class="account-field"><span>Nomor WhatsApp</span><div class="input-with-icon"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16.5 9.7a6.7 6.7 0 0 1-9.9 5.9L3.5 16.5l.9-3a6.7 6.7 0 1 1 12.1-3.8Z"></path><path d="M7 7.3c.4 2.2 1.6 3.4 3.8 4"></path></svg><input v-model="form.wa" type="tel" inputmode="tel" autocomplete="tel" placeholder="Contoh: 081234567890" aria-label="Nomor WhatsApp"></div><small>Digunakan untuk informasi penting terkait akun dan lapak Anda.</small></label>
+            <label class="account-field"><span>Nomor WhatsApp</span><div class="input-with-icon"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16.5 9.7a6.7 6.7 0 0 1-9.9 5.9L3.5 16.5l.9-3a6.7 6.7 0 1 1 12.1-3.8Z"></path><path d="M7 7.3c.4 2.2 1.6 3.4 3.8 4"></path></svg><input v-model="form.wa" type="tel" inputmode="tel" autocomplete="tel" placeholder="Contoh: 081234567890" aria-label="Nomor WhatsApp" :aria-invalid="Boolean(fieldErrors.wa)" aria-describedby="wa-error"></div><small>Digunakan untuk informasi penting terkait akun dan lapak Anda.</small><span v-if="fieldErrors.wa" id="wa-error" class="inline-error" role="alert">{{ fieldErrors.wa }}</span></label>
           </div>
         </section>
 
         <section id="security-info" class="settings-section security-section">
           <div class="section-intro"><span class="section-number">03</span><div><h2>Keamanan akun</h2><p>Perbarui kata sandi untuk menjaga akun tetap aman.</p></div></div>
           <div class="section-fields">
-            <label class="account-field"><span>Kata sandi lama <b v-if="form.password">*</b></span><div class="input-with-icon password-field"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="8" width="12" height="9" rx="2"></rect><path d="M7 8V6a3 3 0 0 1 6 0v2"></path></svg><input v-model="form.currentPassword" :type="showCurrentPassword ? 'text' : 'password'" autocomplete="current-password" placeholder="Masukkan kata sandi lama" :required="Boolean(form.password)"><button type="button" class="password-toggle" :aria-label="showCurrentPassword ? 'Sembunyikan kata sandi lama' : 'Tampilkan kata sandi lama'" @click="showCurrentPassword = !showCurrentPassword">{{ showCurrentPassword ? 'Sembunyikan' : 'Tampilkan' }}</button></div><small>Wajib diisi hanya ketika Anda mengganti kata sandi.</small></label>
-            <label class="account-field"><span>Kata sandi baru</span><div class="input-with-icon password-field"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="8" width="12" height="9" rx="2"></rect><path d="M7 8V6a3 3 0 0 1 6 0v2"></path></svg><input v-model="form.password" :type="showPassword ? 'text' : 'password'" autocomplete="new-password" placeholder="Kosongkan jika tidak ingin mengganti"><button type="button" class="password-toggle" :aria-label="showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'" @click="showPassword = !showPassword">{{ showPassword ? 'Sembunyikan' : 'Tampilkan' }}</button></div><small>Minimal 8 karakter dan harus memuat karakter spesial.</small><span v-if="form.password && !passwordValid(form.password)" class="password-hint">Kata sandi belum memenuhi ketentuan.</span><span v-else-if="form.password" class="password-valid">✓ Ketentuan kata sandi terpenuhi.</span></label>
+            <label class="account-field"><span>Kata sandi lama <b v-if="form.password">*</b></span><div class="input-with-icon password-field"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="8" width="12" height="9" rx="2"></rect><path d="M7 8V6a3 3 0 0 1 6 0v2"></path></svg><input v-model="form.currentPassword" :type="showCurrentPassword ? 'text' : 'password'" autocomplete="current-password" placeholder="Masukkan kata sandi lama" :required="Boolean(form.password)" :aria-invalid="Boolean(fieldErrors.currentPassword)" aria-describedby="current-password-error"><button type="button" class="password-toggle" :aria-label="showCurrentPassword ? 'Sembunyikan kata sandi lama' : 'Tampilkan kata sandi lama'" @click="showCurrentPassword = !showCurrentPassword">{{ showCurrentPassword ? 'Sembunyikan' : 'Tampilkan' }}</button></div><small>Wajib diisi hanya ketika Anda mengganti kata sandi.</small><span v-if="fieldErrors.currentPassword" id="current-password-error" class="inline-error" role="alert">{{ fieldErrors.currentPassword }}</span></label>
+            <label class="account-field"><span>Kata sandi baru</span><div class="input-with-icon password-field"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="8" width="12" height="9" rx="2"></rect><path d="M7 8V6a3 3 0 0 1 6 0v2"></path></svg><input v-model="form.password" :type="showPassword ? 'text' : 'password'" autocomplete="new-password" placeholder="Kosongkan jika tidak ingin mengganti" :aria-invalid="Boolean(fieldErrors.password)" aria-describedby="new-password-error"><button type="button" class="password-toggle" :aria-label="showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'" @click="showPassword = !showPassword">{{ showPassword ? 'Sembunyikan' : 'Tampilkan' }}</button></div><small>Minimal 8 karakter dan harus memuat karakter spesial.</small><span v-if="fieldErrors.password" id="new-password-error" class="inline-error" role="alert">{{ fieldErrors.password }}</span><span v-else-if="form.password" class="password-valid">✓ Ketentuan kata sandi terpenuhi.</span></label>
           </div>
         </section>
 
@@ -163,6 +177,9 @@ const save = () => {
 .account-field input::placeholder { color: #9aa49a; }
 .account-field input:focus { border-color: #83a989; outline: 3px solid #e6f1e7; }
 .account-field > small { color: #879287; font-size: .61rem; line-height: 1.4; }
+.inline-error { display: block; color: var(--bad-ink); font-size: .62rem; line-height: 1.4; }
+.account-field input[aria-invalid="true"], .input-with-icon:has(input[aria-invalid="true"]) { border-color: #c77b6c; }
+.account-field input[aria-invalid="true"]:focus, .input-with-icon:has(input[aria-invalid="true"]):focus-within { outline-color: #f7e5e1; }
 .readonly-input, .input-with-icon { display: flex; min-width: 0; height: 39px; align-items: center; gap: 8px; padding: 0 10px; border: 1px solid var(--account-line); border-radius: 8px; background: #f7f9f6; }
 .readonly-input > svg, .input-with-icon > svg { width: 16px; height: 16px; flex: none; fill: none; stroke: #7b897b; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.3; }
 .readonly-input > span:nth-child(2) { overflow: hidden; color: #687568; font-size: .72rem; text-overflow: ellipsis; white-space: nowrap; }
