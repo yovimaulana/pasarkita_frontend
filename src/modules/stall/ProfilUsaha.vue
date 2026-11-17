@@ -12,6 +12,12 @@ const editingId = ref(null)
 const draftName = ref('')
 const draftGoods = ref([])
 const otherInput = ref('')
+const draftOpenDays = ref([])
+const draftOpenTime = ref('')
+const draftCloseTime = ref('')
+const draftPhotos = ref([])
+const commodityQuery = ref('')
+const weekDays = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu']
 const normalizedName = name => (name || '').replace(/\s*\([^)]*\)$/, '').trim().toLocaleLowerCase('id')
 const catalogGoods = new Set(Object.values(KOMODITAS).flat())
 const ownedStalls = computed(() => db.milik.filter(stall => stall.pemilik
@@ -23,6 +29,10 @@ const mapStalls = computed(() => db.lapak.map(stall => {
 }))
 const selectedMapStall = computed(() => mapStalls.value.find(stall => stall.kode === ownedStalls.value.find(item => item.id === selectedId.value)?.kode) || null)
 const activeDraftGoods = computed(() => draftGoods.value.filter(good => !catalogGoods.has(good)))
+const filteredCommodities = computed(() => Object.entries(KOMODITAS).map(([category, items]) => ({
+  category,
+  items: items.filter(item => item.toLocaleLowerCase('id').includes(commodityQuery.value.trim().toLocaleLowerCase('id')))
+})).filter(group => group.items.length))
 const selectedCount = computed(() => ownedStalls.value.reduce((sum, stall) => sum + (stall.barang?.length || 0), 0))
 const nearExpiryCount = computed(() => ownedStalls.value.filter(stall => {
   const end = new Date(`${stall.akhir}T00:00:00`)
@@ -35,9 +45,40 @@ const startEdit = stall => {
   editingId.value = stall.id
   draftName.value = stall.nama
   draftGoods.value = [...(stall.barang || [])]
+  draftOpenDays.value = [...(stall.hariBuka || weekDays)]
+  draftOpenTime.value = stall.jamBuka || '08:00'
+  draftCloseTime.value = stall.jamTutup || '17:00'
+  draftPhotos.value = [...(stall.fotoLapak || [])]
   otherInput.value = ''
+  commodityQuery.value = ''
 }
-const cancelEdit = () => { editingId.value = null; otherInput.value = '' }
+const cancelEdit = () => {
+  editingId.value = null
+  otherInput.value = ''
+  draftPhotos.value = []
+}
+const toggleOpenDay = day => {
+  draftOpenDays.value = draftOpenDays.value.includes(day)
+    ? draftOpenDays.value.filter(item => item !== day)
+    : [...draftOpenDays.value, day]
+}
+const addPhotos = event => {
+  const files = [...(event.target.files || [])]
+  event.target.value = ''
+  const imageFiles = files.filter(file => file.type.startsWith('image/'))
+  if (imageFiles.length !== files.length) toast('File yang dipilih harus berupa gambar.', 'err')
+  if (!imageFiles.length) return
+  imageFiles.forEach(file => {
+    if (file.size > 5 * 1024 * 1024) {
+      toast(`Foto ${file.name} melebihi ukuran maksimal 5 MB.`, 'err')
+      return
+    }
+    const reader = new FileReader()
+    reader.onload = () => { draftPhotos.value.push(String(reader.result)) }
+    reader.readAsDataURL(file)
+  })
+}
+const removePhoto = index => { draftPhotos.value.splice(index, 1) }
 const toggleCommodity = item => {
   draftGoods.value = draftGoods.value.includes(item)
     ? draftGoods.value.filter(good => good !== item)
@@ -64,14 +105,39 @@ const saveChanges = stall => {
     toast('Pilih setidaknya satu barang dagangan.', 'err')
     return
   }
+  if (!draftOpenDays.value.length) {
+    toast('Pilih setidaknya satu hari buka.', 'err')
+    return
+  }
+  if (!draftOpenTime.value || !draftCloseTime.value) {
+    toast('Jam buka dan jam tutup wajib diisi.', 'err')
+    return
+  }
+  if (draftCloseTime.value <= draftOpenTime.value) {
+    toast('Jam tutup harus setelah jam buka.', 'err')
+    return
+  }
   stall.nama = name
   stall.barang = [...draftGoods.value]
+  stall.hariBuka = [...draftOpenDays.value]
+  stall.jamBuka = draftOpenTime.value
+  stall.jamTutup = draftCloseTime.value
+  stall.fotoLapak = [...draftPhotos.value]
   const master = db.lapak.find(item => item.kode === stall.kode)
-  if (master) { master.nama = name; master.barang = [...draftGoods.value] }
+  if (master) {
+    master.nama = name
+    master.barang = [...draftGoods.value]
+    master.hariBuka = [...draftOpenDays.value]
+    master.jamBuka = draftOpenTime.value
+    master.jamTutup = draftCloseTime.value
+    master.fotoLapak = [...draftPhotos.value]
+  }
   editingId.value = null
   otherInput.value = ''
   toast('Profil lapak berhasil diperbarui.')
 }
+const formatOpeningDays = days => days?.length ? days.join(', ') : 'Hari buka belum diatur'
+const openingHours = stall => stall.jamBuka && stall.jamTutup ? `${stall.jamBuka} – ${stall.jamTutup}` : 'Jam buka belum diatur'
 </script>
 
 <template>
@@ -121,19 +187,52 @@ const saveChanges = stall => {
           <div class="lease-period"><span class="lease-icon" aria-hidden="true"><svg viewBox="0 0 20 20"><rect x="3" y="4.5" width="14" height="12" rx="2"></rect><path d="M6.5 3v3m7-3v3M3 8h14"></path></svg></span><div><span>Masa sewa</span><strong>{{ formatDate(stall.mulai) }} <i>—</i> {{ formatDate(stall.akhir) }}</strong></div><span :class="['lease-status', new Date(`${stall.akhir}T00:00:00`) - new Date() <= 30 * 864e5 ? 'near' : 'active']"><i></i>{{ new Date(`${stall.akhir}T00:00:00`) - new Date() <= 30 * 864e5 ? 'Segera berakhir' : 'Aktif' }}</span></div>
 
           <div v-if="editingId !== stall.id" class="goods-display">
+            <div class="opening-display">
+              <div class="goods-heading"><h4>Jam operasional</h4><span>{{ openingHours(stall) }}</span></div>
+              <p>{{ formatOpeningDays(stall.hariBuka) }}</p>
+            </div>
             <div class="goods-heading"><h4>Barang yang dijual</h4><span>{{ stall.barang?.length || 0 }} jenis</span></div>
             <div v-if="stall.barang?.length" class="goods-tags"><span v-for="good in stall.barang" :key="good">{{ good }}</span></div>
             <p v-else class="goods-empty">Belum ada barang dagangan tercatat.</p>
+            <div style="margin-top: 1rem" v-if="stall.fotoLapak?.length" class="stall-photo-gallery" aria-label="Foto lapak">
+              <img v-for="(photo, photoIndex) in stall.fotoLapak" :key="`${stall.id}-${photoIndex}`" :src="photo" :alt="`Foto lapak ${stall.kode} ${photoIndex + 1}`">
+            </div>
           </div>
 
           <form v-else class="business-edit-form" @submit.prevent="saveChanges(stall)">
             <label class="profile-field"><span>Nama lapak / usaha</span><input v-model="draftName" type="text" placeholder="Nama usaha" required></label>
-            <fieldset class="commodity-editor">
-              <legend>Barang yang dijual <span>Pilih atau hapus komoditas</span></legend>
-              <div v-for="(items, category) in KOMODITAS" :key="category" class="commodity-category">
-                <h5>{{ category }}</h5>
-                <div class="commodity-choices"><button v-for="item in items" :key="item" type="button" :class="['commodity-chip', { chosen: draftGoods.includes(item) }]" :aria-pressed="draftGoods.includes(item)" @click="toggleCommodity(item)"><span aria-hidden="true"><svg viewBox="0 0 12 12"><path d="m2 6 2.5 2.5L10 3"></path></svg></span>{{ item }}</button></div>
+            <fieldset class="opening-editor">
+              <legend>Hari dan jam buka</legend>
+              <div class="day-choices">
+                <button v-for="day in weekDays" :key="day" type="button" :class="['day-chip', { chosen: draftOpenDays.includes(day) }]" :aria-pressed="draftOpenDays.includes(day)" @click="toggleOpenDay(day)">{{ day.slice(0, 3) }}</button>
               </div>
+              <div class="time-fields">
+                <label class="profile-field"><span>Jam buka</span><input v-model="draftOpenTime" type="time" required></label>
+                <label class="profile-field"><span>Jam tutup</span><input v-model="draftCloseTime" type="time" required></label>
+              </div>
+            </fieldset>
+            <div class="photo-editor">
+              <div class="photo-editor-heading"><span>Foto lapak</span><small>Pilih satu atau beberapa foto, maksimal 5 MB per file.</small></div>
+              <input :id="`stall-photos-${stall.id}`" class="visually-hidden" type="file" accept="image/*" multiple @change="addPhotos">
+              <label class="photo-picker" :for="`stall-photos-${stall.id}`">Tambah foto <span aria-hidden="true">＋</span></label>
+              <div v-if="draftPhotos.length" class="draft-photo-grid">
+                <div v-for="(photo, photoIndex) in draftPhotos" :key="`${photo}-${photoIndex}`" class="draft-photo">
+                  <img :src="photo" :alt="`Pratinjau foto lapak ${photoIndex + 1}`">
+                  <button type="button" :aria-label="`Hapus foto ${photoIndex + 1}`" @click="removePhoto(photoIndex)">×</button>
+                </div>
+              </div>
+              <p v-else class="photo-empty">Belum ada foto lapak.</p>
+            </div>
+            <fieldset class="commodity-editor">
+              <legend>Barang yang dijual <span>{{ draftGoods.length }} dipilih</span></legend>
+              <label class="goods-search"><span class="search-label">Cari barang dagangan</span><span class="search-input-wrap"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"></circle><path d="m13 13 4 4"></path></svg><input v-model="commodityQuery" type="search" placeholder="Ketik nama komoditas..." autocomplete="off"></span></label>
+              <div v-if="filteredCommodities.length" class="goods-list" aria-label="Daftar komoditas">
+                <div v-for="group in filteredCommodities" :key="group.category" class="goods-category">
+                  <h5>{{ group.category }}</h5>
+                  <div class="goods-options"><button v-for="item in group.items" :key="item" type="button" :class="['commodity-chip', { chosen: draftGoods.includes(item) }]" :aria-pressed="draftGoods.includes(item)" @click="toggleCommodity(item)"><span aria-hidden="true"><svg viewBox="0 0 12 12"><path d="m2 6 2.5 2.5L10 3"></path></svg></span>{{ item }}</button></div>
+                </div>
+              </div>
+              <p v-else class="goods-empty">Komoditas tidak ditemukan. Tambahkan melalui kolom “Barang lainnya”.</p>
               <div v-if="activeDraftGoods.length" class="custom-current-goods"><span v-for="item in activeDraftGoods" :key="item" class="custom-item-chip">{{ item }}<button type="button" :aria-label="`Hapus ${item}`" @click="removeGood(item)">×</button></span></div>
             </fieldset>
             <label class="profile-field other-good-field"><span>Barang lainnya</span><span class="other-good-input"><input v-model="otherInput" type="text" placeholder="Masukkan satu barang" @keydown.enter.prevent="addOtherGood"><button type="button" :disabled="!otherInput.trim()" @click="addOtherGood">Tambah</button></span></label>
@@ -222,6 +321,25 @@ const saveChanges = stall => {
 .goods-tags { display: flex; flex-wrap: wrap; gap: 5px; }
 .goods-tags > span { padding: 4px 7px; border: 1px solid #e4eae2; border-radius: 999px; background: #f8faf7; color: #536154; font-size: .62rem; }
 .goods-empty { color: var(--ink2); font-size: .67rem; }
+.opening-display { margin-bottom: 13px; padding-bottom: 10px; border-bottom: 1px solid #edf0eb; }
+.opening-display p { margin-top: 5px; color: var(--ink2); font-size: .65rem; }
+.opening-editor { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; }
+.opening-editor legend { color: var(--ink); font-size: .69rem; font-weight: 650; }
+.day-choices { display: flex; flex-wrap: wrap; gap: 4px; }
+.day-chip { min-width: 39px; min-height: 28px; padding: 3px 6px; border: 1px solid #e1e7df; border-radius: 7px; background: #fff; color: #647064; font-size: .61rem; font-weight: 600; }
+.day-chip.chosen { border-color: #9fbea0; background: #eaf3e8; color: #285d3d; }
+.time-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.photo-editor { display: grid; gap: 8px; }
+.photo-editor-heading { display: grid; gap: 2px; color: var(--ink); font-size: .69rem; font-weight: 650; }
+.photo-editor-heading small { color: var(--ink2); font-size: .61rem; font-weight: 400; }
+.photo-picker { display: inline-flex; justify-self: start; min-height: 30px; align-items: center; padding: 5px 9px; border: 1px solid #d6e3d3; border-radius: 8px; background: #f7fbf6; color: var(--daun-dark); font-size: .64rem; font-weight: 650; cursor: pointer; }
+.photo-picker span { margin-left: 3px; font-size: .85rem; }
+.draft-photo-grid, .stall-photo-gallery { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.draft-photo, .stall-photo-gallery img { position: relative; aspect-ratio: 1; overflow: hidden; border-radius: 7px; background: #f1f5ef; }
+.draft-photo img, .stall-photo-gallery img { width: 100%; height: 100%; object-fit: cover; }
+.draft-photo button { position: absolute; top: 3px; right: 3px; display: grid; width: 20px; height: 20px; place-items: center; border: 0; border-radius: 50%; color: #fff; background: rgba(36,53,42,.75); font-size: 15px; line-height: 1; }
+.photo-empty { color: var(--ink2); font-size: .65rem; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .business-edit-form { display: grid; gap: 12px; padding: 12px 14px 14px; border-top: 1px solid #edf0eb; }
 .profile-field { display: grid; gap: 5px; }
 .profile-field > span:first-child, .commodity-editor > legend { color: var(--ink); font-size: .69rem; font-weight: 650; }
@@ -229,6 +347,15 @@ const saveChanges = stall => {
 .commodity-editor { display: grid; max-height: 230px; gap: 9px; overflow-y: auto; margin: 0; padding: 0 4px 0 0; border: 0; scrollbar-color: #d7dfd5 transparent; }
 .commodity-editor > legend { position: sticky; top: 0; z-index: 1; width: 100%; padding: 4px 0; background: #fff; }
 .commodity-editor > legend span { display: block; margin-top: 2px; color: var(--ink2); font-size: .62rem; font-weight: 400; }
+.goods-search { display: grid; gap: 5px; margin: 0 -4px 10px; padding: 9px 10px 10px; border: 1px solid #b9d1b6; border-radius: 9px; background: #f5faf4; color: #3d6142; font-size: .65rem; font-weight: 700; }
+.search-input-wrap { display: flex; height: 37px; align-items: center; gap: 8px; padding: 0 10px; border: 1px solid #d2e1cf; border-radius: 7px; background: #fff; }
+.goods-search svg { width: 16px; flex: none; fill: none; stroke: #527854; stroke-linecap: round; stroke-width: 1.5; }
+.goods-search input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--ink-strong); font-size: .74rem; }
+.goods-search input::placeholder { color: #879b89; }
+.goods-list { max-height: 210px; overflow-y: auto; padding-right: 4px; }
+.goods-category + .goods-category { margin-top: 9px; }
+.goods-options { display: flex; flex-wrap: wrap; gap: 4px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .commodity-category + .commodity-category { margin-top: 1px; }
 .commodity-category h5 { margin: 0 0 5px; color: #829083; font: 600 .61rem var(--f-b); }
 .commodity-choices { display: flex; flex-wrap: wrap; gap: 4px; }
