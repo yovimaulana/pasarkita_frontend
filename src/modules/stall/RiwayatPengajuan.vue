@@ -9,7 +9,7 @@ import Modal from '@/components/Modal.vue'
 
 const route = useRoute()
 const { user } = useAuth()
-const tipe = route.meta.tipe || 'baru'
+const tipe = computed(() => route.meta.tipe || 'baru')
 const cancelTarget = ref(null)
 const activeFilter = ref('SEMUA')
 const normalizedName = name => (name || '').replace(/\s*\([^)]*\)$/, '').trim().toLocaleLowerCase('id')
@@ -23,7 +23,7 @@ const filters = [
   { value: 'DIBATALKAN', label: 'Dibatalkan' }
 ]
 const allApplications = computed(() => db.pengajuan
-  .filter(application => application.tipe === tipe && (!user.value?.nama || normalizedName(application.pemohon) === normalizedName(user.value.nama)))
+  .filter(application => application.tipe === tipe.value && (!user.value?.nama || normalizedName(application.pemohon) === normalizedName(user.value.nama)))
   .slice()
   .reverse())
 const activeStatuses = ['MENUNGGU', 'DISETUJUI']
@@ -35,7 +35,7 @@ const applications = computed(() => activeFilter.value === 'SEMUA'
   ? allApplications.value
   : allApplications.value.filter(application => application.status === activeFilter.value))
 const count = status => allApplications.value.filter(application => application.status === status).length
-const pageTitle = computed(() => tipe === 'baru' ? 'Riwayat pengajuan lapak' : 'Riwayat perpanjangan lapak')
+const pageTitle = computed(() => tipe.value === 'baru' ? 'Riwayat pengajuan lapak' : 'Riwayat perpanjangan lapak')
 const paymentDeadline = application => {
   const invoice = db.retribusiTagihan.find(item => item.pengajuanId === application.id)
   if (invoice?.batasPembayaran) return invoice.batasPembayaran
