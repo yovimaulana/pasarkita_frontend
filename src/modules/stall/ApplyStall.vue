@@ -20,10 +20,30 @@ const selectedType = ref('')
 const minPrice = ref('')
 const maxPrice = ref('')
 const commodityQuery = ref('')
+const normalizedName = name => (name || '').replace(/\s*\([^)]*\)$/, '').trim().toLocaleLowerCase('id')
+const activeApplicationStatuses = ['MENUNGGU', 'PROSES', 'DIPROSES', 'DALAM_PROSES']
+const activeApplication = computed(() => db.pengajuan.find(application =>
+  user.value?.nama &&
+  application.tipe === 'baru' &&
+  activeApplicationStatuses.includes(application.status) &&
+  normalizedName(application.pemohon) === normalizedName(user.value?.nama)
+))
+const hasActiveApplication = computed(() => Boolean(activeApplication.value))
 onMounted(() => {
   stalls.value = db.lapak.map(stall => {
     const owned = db.milik.find(item => item.kode === stall.kode)
-    return owned ? { ...stall, status: 'BOOKED', nama: owned.nama, barang: [...owned.barang], claimed: true } : stall
+    const myApplication = db.pengajuan.find(application =>
+      application.tipe === 'baru' &&
+      activeApplicationStatuses.includes(application.status) &&
+      application.kode === stall.kode &&
+      normalizedName(application.pemohon) === normalizedName(user.value?.nama)
+    )
+    return {
+      ...stall,
+      ...(owned ? { status: 'BOOKED', nama: owned.nama, barang: [...owned.barang], claimed: true } : {}),
+      isMyApplication: Boolean(myApplication),
+      myApplication
+    }
   })
 })
 
@@ -46,7 +66,15 @@ const filteredCommodities = computed(() => Object.entries(KOMODITAS).map(([categ
   items: items.filter(item => item.toLocaleLowerCase('id').includes(commodityQuery.value.trim().toLocaleLowerCase('id')))
 })).filter(group => group.items.length))
 const typeLabel = type => TIPE[type] || type
-const pick = stall => { sel.value = stall; sent.value = false; formError.value = '' }
+const pick = stall => {
+  if (hasActiveApplication.value && !stall.isMyApplication) {
+    formError.value = 'Anda masih memiliki pengajuan lapak yang sedang diproses. Tunggu sampai selesai sebelum mengajukan lapak lain.'
+    return
+  }
+  sel.value = stall
+  sent.value = false
+  formError.value = ''
+}
 const toggle = item => {
   barang.value = barang.value.includes(item) ? barang.value.filter(value => value !== item) : [...barang.value, item]
   formError.value = ''
@@ -66,6 +94,10 @@ const addOtherItem = () => {
 const removeOtherItem = item => { otherItems.value = otherItems.value.filter(value => value !== item) }
 const resetFilters = () => { selectedType.value = ''; minPrice.value = ''; maxPrice.value = '' }
 const requestConfirmation = () => {
+  if (hasActiveApplication.value) {
+    formError.value = 'Pengajuan lapak baru belum dapat dibuat karena pengajuan sebelumnya masih diproses.'
+    return
+  }
   if (!sel.value || sel.value.status !== 'AVAILABLE' || sel.value.claimed) {
     formError.value = 'Pilih lapak yang masih tersedia sebelum melanjutkan.'
     return
@@ -89,6 +121,8 @@ const confirmApplication = () => {
   }
   db.pengajuan.push(application)
   sel.value.claimed = true
+  sel.value.isMyApplication = true
+  sel.value.myApplication = application
   confirmOpen.value = false
   sent.value = true
 }
@@ -101,6 +135,12 @@ const confirmApplication = () => {
       <h1>Pengajuan lapak</h1>
       <p class="apply-intro">Temukan lapak yang sesuai kebutuhan usaha Anda, lalu ajukan dengan beberapa langkah mudah.</p>
     </header>
+
+    <aside v-if="hasActiveApplication" class="active-application-notice" role="status">
+      <span class="notice-icon" aria-hidden="true">i</span>
+      <div><strong>Pengajuan Anda sedang diproses</strong><p>Anda belum dapat mengajukan lapak lain sampai pengajuan <b>{{ activeApplication.kode }}</b> selesai diverifikasi UPT Pasar.</p></div>
+      <router-link to="/riwayat-pengajuan">Lihat status <span aria-hidden="true">→</span></router-link>
+    </aside>
 
     <section class="filter-panel" aria-label="Filter lapak">
       <div class="filter-heading">
@@ -130,8 +170,8 @@ const confirmApplication = () => {
 
     <div class="apply-layout">
       <section class="apply-map-section" aria-label="Pilih lokasi lapak">
-        <div class="section-title-row"><div><p class="section-eyebrow">LANGKAH 1</p><h2>Pilih lokasi lapak</h2></div><span class="map-instruction">Pilih lapak hijau yang tersedia</span></div>
-        <StallMap :stalls="filteredStalls" :selected="sel" @select="pick" />
+        <div class="section-title-row"><div><p class="section-eyebrow">LANGKAH 1</p><h2>Pilih lokasi lapak</h2></div><span class="map-instruction">{{ hasActiveApplication ? 'Lapak berwarna biru adalah pengajuan Anda' : 'Pilih lapak hijau yang tersedia' }}</span></div>
+        <StallMap :stalls="filteredStalls" :selected="sel" :legend-mode="hasActiveApplication ? 'my-application' : undefined" @select="pick" />
         <p v-if="!rangeInvalid && !filteredStalls.length" class="no-stalls-message">Tidak ada lapak yang sesuai dengan filter. Coba atur ulang tipe atau rentang harga.</p>
       </section>
 
@@ -154,11 +194,11 @@ const confirmApplication = () => {
             <p class="rent-note">Belum termasuk retribusi bulanan.</p>
           </div>
 
-          <div v-if="sel.status !== 'AVAILABLE' || sel.claimed" class="unavailable-message" role="alert">
-            <span aria-hidden="true">!</span>{{ sel.claimed ? 'Lapak ini sudah diajukan orang lain. Silakan pilih lapak lain.' : 'Lapak ini tidak tersedia untuk pengajuan.' }}
+          <div v-if="hasActiveApplication || sel.status !== 'AVAILABLE' || sel.claimed" class="unavailable-message" :class="{ 'active-application-message': hasActiveApplication }" role="alert">
+            <span aria-hidden="true">!</span>{{ hasActiveApplication ? 'Anda masih memiliki pengajuan yang sedang diproses. Tunggu keputusan UPT Pasar sebelum mengajukan lapak lain.' : sel.claimed ? 'Lapak ini sudah diajukan orang lain. Silakan pilih lapak lain.' : 'Lapak ini tidak tersedia untuk pengajuan.' }}
           </div>
           <form class="application-form" @submit.prevent="requestConfirmation">
-            <fieldset :disabled="sel.status !== 'AVAILABLE' || sel.claimed">
+            <fieldset :disabled="hasActiveApplication || sel.status !== 'AVAILABLE' || sel.claimed">
               <label class="form-field"><span>Nama lapak / usaha <b>*</b></span><input v-model="nama" type="text" placeholder="Contoh: Warung Berkah" autocomplete="organization" required></label>
               <fieldset class="goods-fieldset">
                 <legend>Barang yang dijual <b>*</b><span>{{ selectedItems.length }} dipilih</span></legend>
@@ -183,7 +223,7 @@ const confirmApplication = () => {
               <label class="form-field other-item-field"><span>Barang lainnya</span><span class="input-with-button"><input v-model="otherItemInput" type="text" placeholder="Tulis nama barang lain" @keydown.enter.prevent="addOtherItem"><button type="button" class="add-item-button" :disabled="!otherItemInput.trim()" @click="addOtherItem">Tambah</button></span></label>
             </fieldset>
             <p v-if="formError" class="form-error" role="alert">{{ formError }}</p>
-            <button class="btn alt submit-button" type="submit" :disabled="sel.status !== 'AVAILABLE' || sel.claimed">Tinjau pengajuan <span aria-hidden="true">→</span></button>
+            <button class="btn alt submit-button" type="submit" :disabled="hasActiveApplication || sel.status !== 'AVAILABLE' || sel.claimed">Tinjau pengajuan <span aria-hidden="true">→</span></button>
             <p class="privacy-note"><span aria-hidden="true">◇</span> Informasi Anda hanya digunakan untuk proses pengajuan lapak.</p>
           </form>
         </template>
@@ -212,6 +252,13 @@ const confirmApplication = () => {
 .apply-eyebrow span { width: 7px; height: 7px; border-radius: 50%; background: var(--daun); }
 .apply-heading h1 { font-size: clamp(2rem, 3.2vw, 2.7rem); letter-spacing: -.04em; }
 .apply-intro { max-width: 62ch; margin-top: 7px; color: var(--ink2); font-size: .9rem; }
+.active-application-notice { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border: 1px solid #d5e0ed; border-radius: 12px; background: #f1f6fb; color: #355a7d; }
+.active-application-notice .notice-icon { display: grid; width: 19px; height: 19px; flex: none; place-items: center; border: 1px solid #b9cee2; border-radius: 50%; font-size: .68rem; font-weight: 700; }
+.active-application-notice div { min-width: 0; }
+.active-application-notice strong { font-size: .77rem; }
+.active-application-notice p { margin-top: 3px; color: #5d7081; font-size: .72rem; line-height: 1.45; }
+.active-application-notice a { margin-left: auto; flex: none; color: #355a7d; font-size: .7rem; font-weight: 650; text-decoration: none; }
+.active-application-notice a span { margin-left: 3px; }
 .filter-panel, .apply-map-section, .application-panel { min-width: 0; border: 1px solid var(--line); border-radius: 15px; background: #fff; }
 .filter-panel { padding: 17px 19px; }
 .filter-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
@@ -264,6 +311,8 @@ const confirmApplication = () => {
 .rent-note { margin-top: 3px; }
 .unavailable-message { display: flex; align-items: flex-start; gap: 8px; margin-top: 12px; padding: 10px; border: 1px solid #f0d7d1; border-radius: 9px; background: #fff6f3; color: var(--bad-ink); font-size: .75rem; }
 .unavailable-message > span { display: grid; width: 17px; height: 17px; flex: none; place-items: center; border-radius: 50%; background: #f4dfda; font-size: .68rem; font-weight: 700; }
+.active-application-message { border-color: #d5e0ed; background: #f1f6fb; color: #355a7d; }
+.active-application-message > span { background: #dce8f5; }
 .application-form { margin-top: 17px; }
 .application-form > fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 .form-field { display: grid; gap: 6px; margin-bottom: 15px; }

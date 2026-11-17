@@ -1,8 +1,8 @@
 <script setup>
 const props = defineProps({ stalls: Array, selected: Object, filter: Function, legendMode: String })
 const emit = defineEmits(['select'])
-const fill = stall => stall.isPaymentPending ? '#ffedc6' : stall.isOwned ? '#e4f0e2' : ({ AVAILABLE: '#e1eee0', BOOKED: '#fff1cf', NOT_AVAILABLE: '#e9ede8' })[stall.status]
-const accent = stall => stall.isPaymentPending ? '#b7792d' : stall.isOwned ? '#39744f' : ({ AVAILABLE: '#5d8a5c', BOOKED: '#bb8d34', NOT_AVAILABLE: '#929d92' })[stall.status]
+const fill = stall => stall.isMyApplication ? '#dce8f5' : stall.isPaymentPending ? '#ffedc6' : stall.isOwned ? '#e4f0e2' : ({ AVAILABLE: '#e1eee0', BOOKED: '#fff1cf', NOT_AVAILABLE: '#e9ede8' })[stall.status]
+const accent = stall => stall.isMyApplication ? '#5277a4' : stall.isPaymentPending ? '#b7792d' : stall.isOwned ? '#39744f' : ({ AVAILABLE: '#5d8a5c', BOOKED: '#bb8d34', NOT_AVAILABLE: '#929d92' })[stall.status]
 const dim = stall => props.filter && !props.filter(stall)
 </script>
 
@@ -32,8 +32,8 @@ const dim = stall => props.filter && !props.filter(stall)
           <text x="40" y="39">BLOK A</text><text x="300" y="39">BLOK B</text><text x="560" y="39">BLOK C</text>
         </g>
 
-        <g v-for="stall in stalls" :key="stall.id" class="stall-marker" :class="[{ selected: selected?.id === stall.id, dimmed: dim(stall), 'payment-pending': stall.isPaymentPending }, `status-${stall.status.toLowerCase()}`]"
-          :tabindex="dim(stall) ? -1 : 0" role="button" :aria-pressed="selected?.id === stall.id" :aria-label="`Lapak ${stall.kode}, ${stall.isPaymentPending ? 'menunggu pembayaran' : stall.isOwned ? 'milik Anda' : stall.status === 'BOOKED' ? 'disewa' : stall.status === 'AVAILABLE' ? 'tersedia' : 'tidak dibuka'}${stall.nama ? `, ${stall.nama}` : ''}`"
+        <g v-for="stall in stalls" :key="stall.id" class="stall-marker" :class="[{ selected: selected?.id === stall.id, dimmed: dim(stall), 'payment-pending': stall.isPaymentPending, 'my-application': stall.isMyApplication }, `status-${stall.status.toLowerCase()}`]"
+          :tabindex="dim(stall) ? -1 : 0" role="button" :aria-pressed="selected?.id === stall.id" :aria-label="`Lapak ${stall.kode}, ${stall.isMyApplication ? 'sedang diajukan oleh Anda' : stall.isPaymentPending ? 'menunggu pembayaran' : stall.isOwned ? 'milik Anda' : stall.status === 'BOOKED' ? 'disewa' : stall.status === 'AVAILABLE' ? 'tersedia' : 'tidak dibuka'}${stall.nama ? `, ${stall.nama}` : ''}`"
           @click="emit('select', stall)" @keydown.enter="emit('select', stall)" @keydown.space.prevent="emit('select', stall)">
           <rect class="stall-shape" :x="stall.x" :y="stall.y" :width="stall.w" :height="stall.h" rx="5" :fill="fill(stall)" :stroke="selected?.id === stall.id ? 'var(--daun-dark)' : '#fff'" :stroke-width="selected?.id === stall.id ? 2.5 : 1.5" />
           <rect class="stall-awning" :x="stall.x + 2" :y="stall.y + 2" :width="stall.w - 4" height="7" rx="2.5" :fill="accent(stall)" />
@@ -57,6 +57,12 @@ const dim = stall => props.filter && !props.filter(stall)
         <span class="legend-title">STATUS PEMBAYARAN</span>
         <span class="legend-item"><i class="legend-dot pending"></i>Menunggu pembayaran</span>
         <span class="legend-tip">Lapak lain dinonaktifkan</span>
+      </template>
+      <template v-else-if="legendMode === 'my-application'">
+        <span class="legend-title">STATUS PENGAJUAN</span>
+        <span class="legend-item"><i class="legend-dot my-application"></i>Pengajuan Anda</span>
+        <span class="legend-item"><i class="legend-dot available"></i>Tersedia</span>
+        <span class="legend-tip">Lapak lain tidak dapat diajukan sementara</span>
       </template>
       <template v-else>
         <span class="legend-title">STATUS LAPAK</span>
@@ -96,6 +102,7 @@ const dim = stall => props.filter && !props.filter(stall)
 .legend-dot.closed { background: #929d92; }
 .legend-dot.owned { background: #39744f; }
 .legend-dot.pending { background: #b7792d; }
+.legend-dot.my-application { background: #5277a4; }
 .legend-tip { margin-left: auto; color: #929d92; font-size: .67rem; white-space: nowrap; }
 @media (hover: hover) and (pointer: fine) {
   .stall-marker:not(.dimmed):hover .stall-shape { filter: brightness(.97); stroke: var(--daun-dark); stroke-width: 2.5; }

@@ -79,7 +79,7 @@ const cancel = () => {
       <div class="summary-intro"><span class="summary-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 4.5h14v16H5zM8 8h8M8 12h8m-8 4h5"></path></svg></span><div><strong>{{ allApplications.length }}</strong><span>Total pengajuan</span></div></div>
       <div class="summary-stat"><span class="summary-dot pending-dot"></span><div><strong>{{ count('MENUNGGU') }}</strong><span>Dalam proses</span></div></div>
       <div class="summary-stat"><span class="summary-dot approved-dot"></span><div><strong>{{ count('DISETUJUI') + count('SELESAI') }}</strong><span>Disetujui / selesai</span></div></div>
-      <div class="summary-stat"><span class="summary-dot rejected-dot"></span><div><strong>{{ count('DITOLAK') }}</strong><span>Perlu ditinjau</span></div></div>
+      <div class="summary-stat"><span class="summary-dot rejected-dot"></span><div><strong>{{ count('DITOLAK') }}</strong><span>Ditolak</span></div></div>
       <div class="summary-note"><span class="online-dot"></span>Data pengajuan Anda</div>
     </section>
 
