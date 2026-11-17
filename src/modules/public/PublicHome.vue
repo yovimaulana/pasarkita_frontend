@@ -12,8 +12,18 @@ const selectedCategory = ref('Semua')
 const categories = ['Semua', ...Object.keys(KOMODITAS)]
 onMounted(async () => {
   harga.value = await api.harga()
-  info.value = db.pengumuman.filter(item => item.aktif)
+  info.value = db.pengumuman.filter(item => item.aktif && isAnnouncementVisible(item))
 })
+const isAnnouncementVisible = item => {
+  if (item.selaluTampil) return true
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  const start = item.tanggalMulai || item.tanggalBerlaku
+  const end = item.tanggalBerakhir
+  const startsAt = start ? new Date(`${start}T00:00:00`) : null
+  const endsAt = end ? new Date(`${end}T23:59:59`) : null
+  return (!startsAt || today >= startsAt) && (!endsAt || today <= endsAt)
+}
 const latestPrices = computed(() => {
   const keyword = priceQuery.value.trim().toLocaleLowerCase('id-ID')
   return harga.value.filter(item => {

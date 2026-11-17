@@ -10,6 +10,9 @@ const draft = ref(null)
 const search = ref('')
 const filter = ref('Semua')
 const previewMode = ref(false)
+const publishTarget = ref(null)
+const deleteTarget = ref(null)
+const publishRange = ref({ selaluTampil: false, mulai: '', berakhir: '' })
 const categories = ['Operasional', 'Retribusi', 'Perbaikan', 'Kegiatan', 'Umum']
 const publishedCount = computed(() => db.pengumuman.filter(item => item.aktif).length)
 const filteredAnnouncements = computed(() => db.pengumuman.filter(item => {
@@ -27,10 +30,15 @@ watch(draft, async value => {
 }, { deep: false })
 
 const createAnnouncement = () => {
-  draft.value = { judul: '', isi: '', tag: 'Umum', aktif: true }
+  draft.value = { judul: '', isi: '', tag: 'Umum', aktif: false, selaluTampil: false, tanggalMulai: todayInput(), tanggalBerakhir: '' }
 }
 const editAnnouncement = item => {
-  draft.value = { ...item }
+  draft.value = {
+    ...item,
+    selaluTampil: Boolean(item.selaluTampil),
+    tanggalMulai: item.tanggalMulai || item.tanggalBerlaku || todayInput(),
+    tanggalBerakhir: item.tanggalBerakhir || ''
+  }
 }
 const closeEditor = () => {
   draft.value = null
@@ -68,6 +76,9 @@ const addLink = () => {
   document.execCommand('createLink', false, url)
   syncContent()
 }
+const todayInput = () => new Date().toISOString().slice(0, 10)
+const formatEffectiveDate = value => value ? new Date(`${value}T00:00:00`).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) : 'Belum ditentukan'
+const effectiveLabel = item => item.selaluTampil ? 'Selalu tampil' : `${formatEffectiveDate(item.tanggalMulai || item.tanggalBerlaku)} – ${formatEffectiveDate(item.tanggalBerakhir)}`
 const openImagePicker = () => imageInput.value?.click()
 const insertImage = event => {
   const file = event.target.files?.[0]
@@ -91,15 +102,55 @@ const saveAnnouncement = () => {
   const hasText = safeContent.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').trim().length > 0
   if (!draft.value.judul.trim()) return toast('Judul pengumuman wajib diisi.', 'err')
   if (!hasText && !hasImage) return toast('Isi pengumuman wajib diisi.', 'err')
-  const data = { ...draft.value, judul: draft.value.judul.trim(), isi: safeContent }
+  if (!draft.value.selaluTampil && !draft.value.tanggalMulai) return toast('Tanggal mulai berlaku wajib diisi.', 'err')
+  if (!draft.value.selaluTampil && draft.value.tanggalBerakhir && draft.value.tanggalBerakhir < draft.value.tanggalMulai) return toast('Tanggal berakhir tidak boleh sebelum tanggal mulai.', 'err')
+  const data = {
+    ...draft.value,
+    judul: draft.value.judul.trim(),
+    isi: safeContent,
+    tanggalMulai: draft.value.selaluTampil ? '' : draft.value.tanggalMulai,
+    tanggalBerakhir: draft.value.selaluTampil ? '' : draft.value.tanggalBerakhir
+  }
   if (data.id) Object.assign(db.pengumuman.find(item => item.id === data.id), data)
   else db.pengumuman.unshift({ ...data, id: Date.now(), tgl: new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) })
   closeEditor()
   toast('Pengumuman tersimpan.')
 }
 const togglePublish = item => {
-  item.aktif = !item.aktif
-  toast(item.aktif ? 'Pengumuman ditayangkan.' : 'Pengumuman diturunkan.')
+  if (item.aktif) {
+    item.aktif = false
+    return toast('Pengumuman diturunkan.')
+  }
+  publishTarget.value = item
+  publishRange.value = {
+    selaluTampil: Boolean(item.selaluTampil),
+    mulai: item.tanggalMulai || item.tanggalBerlaku || todayInput(),
+    berakhir: item.tanggalBerakhir || ''
+  }
+}
+const confirmPublish = () => {
+  if (!publishTarget.value) return
+  if (!publishRange.value.selaluTampil && !publishRange.value.mulai) return toast('Tanggal mulai berlaku wajib diisi.', 'err')
+  if (!publishRange.value.selaluTampil && publishRange.value.berakhir && publishRange.value.berakhir < publishRange.value.mulai) return toast('Tanggal berakhir tidak boleh sebelum tanggal mulai.', 'err')
+  publishTarget.value.selaluTampil = publishRange.value.selaluTampil
+  publishTarget.value.tanggalMulai = publishRange.value.selaluTampil ? '' : publishRange.value.mulai
+  publishTarget.value.tanggalBerakhir = publishRange.value.selaluTampil ? '' : publishRange.value.berakhir
+  publishTarget.value.aktif = true
+  toast(`Pengumuman ditayangkan: ${effectiveLabel(publishTarget.value)}.`)
+  publishTarget.value = null
+  publishRange.value = { selaluTampil: false, mulai: '', berakhir: '' }
+}
+const requestDelete = item => {
+  deleteTarget.value = item
+}
+const confirmDelete = () => {
+  if (!deleteTarget.value) return
+  const index = db.pengumuman.findIndex(item => item.id === deleteTarget.value.id)
+  if (index === -1) return toast('Pengumuman tidak ditemukan.', 'err')
+  db.pengumuman.splice(index, 1)
+  const deletedTitle = deleteTarget.value.judul
+  deleteTarget.value = null
+  toast(`Pengumuman "${deletedTitle}" berhasil dihapus.`)
 }
 </script>
 
@@ -132,13 +183,14 @@ const togglePublish = item => {
         <article v-for="item in filteredAnnouncements" :key="item.id" class="announcement-row">
           <div class="date-rail"><span>{{ (item.tgl || '—').split(' ')[0] }}</span><small>{{ (item.tgl || '').split(' ').slice(1).join(' ') }}</small></div>
           <div class="announcement-main">
-            <div class="item-meta"><span :class="['status-dot', item.aktif ? 'is-live' : '']"></span><span>{{ item.aktif ? 'Tayang' : 'Diturunkan' }}</span><i>·</i><span>{{ item.tag || 'Umum' }}</span></div>
+            <div class="item-meta"><span :class="['status-dot', item.aktif ? 'is-live' : '']"></span><span>{{ item.aktif ? 'Tayang' : 'Diturunkan' }}</span><i>·</i><span>{{ item.tag || 'Umum' }}</span><i>·</i><span>{{ effectiveLabel(item) }}</span></div>
             <h3>{{ item.judul }}</h3>
             <div class="content-excerpt" v-html="sanitizeAnnouncementHtml(item.isi)"></div>
           </div>
           <div class="row-actions">
             <button class="text-action" type="button" @click="editAnnouncement(item)">Ubah</button>
             <button class="text-action" type="button" @click="togglePublish(item)">{{ item.aktif ? 'Turunkan' : 'Tayangkan' }}</button>
+            <button class="text-action danger-action" type="button" @click="requestDelete(item)">Hapus</button>
           </div>
         </article>
       </div>
@@ -157,6 +209,13 @@ const togglePublish = item => {
           <div class="editor-fields">
             <label class="form-field"><span>Judul pengumuman</span><input v-model="draft.judul" maxlength="120" placeholder="Contoh: Jadwal perbaikan saluran Blok B"></label>
             <label class="form-field"><span>Kategori</span><select v-model="draft.tag"><option v-for="category in categories" :key="category">{{ category }}</option></select></label>
+            <div class="effective-date-field">
+              <label class="form-field checkbox-field"><span><input v-model="draft.selaluTampil" type="checkbox"> Selalu tampil</span><small>Tanpa tanggal mulai atau kadaluarsa.</small></label>
+              <div v-if="!draft.selaluTampil" class="date-range-fields">
+                <label class="form-field"><span>Mulai berlaku</span><input v-model="draft.tanggalMulai" type="date" required></label>
+                <label class="form-field"><span>Berakhir berlaku <em>(opsional)</em></span><input v-model="draft.tanggalBerakhir" type="date" :min="draft.tanggalMulai"></label>
+              </div>
+            </div>
           </div>
           <div class="content-heading"><div><h3>Isi pengumuman</h3><p>Susun informasi dengan teks, tautan, dan gambar.</p></div><div class="mode-switch"><button type="button" :class="{ active: !previewMode }" @click="showEditor">Tulis</button><button type="button" :class="{ active: previewMode }" @click="showPreview">Pratinjau</button></div></div>
           <template v-if="!previewMode">
@@ -178,6 +237,36 @@ const togglePublish = item => {
           <div v-else class="preview-paper"><div v-if="sanitizedDraft" class="rich-preview" v-html="sanitizedDraft"></div><p v-else class="preview-empty">Pratinjau isi pengumuman akan tampil di sini.</p></div>
         </div>
         <footer class="editor-footer"><span>Pastikan informasi sudah benar sebelum ditayangkan.</span><div><button class="cancel-button" type="button" @click="closeEditor">Batal</button><button class="save-button" type="button" @click="saveAnnouncement">Simpan pengumuman <span>→</span></button></div></footer>
+      </section>
+    </div>
+  </Teleport>
+  <Teleport to="body">
+    <div v-if="publishTarget" class="publish-backdrop" @click.self="publishTarget = null">
+      <section class="publish-dialog" role="dialog" aria-modal="true" aria-labelledby="publish-title">
+        <p class="eyebrow"><span class="eyebrow-dot"></span> KONFIRMASI PENAYANGAN</p>
+        <h2 id="publish-title">Tayangkan pengumuman?</h2>
+        <p class="publish-copy">Pengumuman ini akan terlihat oleh pedagang dan pengunjung sesuai rentang tanggal yang dipilih.</p>
+        <label class="form-field checkbox-field"><span><input v-model="publishRange.selaluTampil" type="checkbox"> Selalu tampil</span><small>Pengumuman tidak memiliki tanggal kadaluarsa.</small></label>
+        <div v-if="!publishRange.selaluTampil" class="date-range-fields publish-range-fields">
+          <label class="form-field"><span>Mulai berlaku</span><input v-model="publishRange.mulai" type="date" required></label>
+          <label class="form-field"><span>Berakhir berlaku <em>(opsional)</em></span><input v-model="publishRange.berakhir" type="date" :min="publishRange.mulai"></label>
+        </div>
+        <div class="publish-preview"><span>{{ publishTarget.judul }}</span><strong>{{ publishRange.selaluTampil ? 'Selalu tampil' : `${formatEffectiveDate(publishRange.mulai)}${publishRange.berakhir ? ` – ${formatEffectiveDate(publishRange.berakhir)}` : ' – tanpa tanggal berakhir'}` }}</strong></div>
+        <footer class="publish-actions"><button type="button" class="cancel-button" @click="publishTarget = null">Batal</button><button type="button" class="save-button" @click="confirmPublish">Tayangkan pengumuman <span>→</span></button></footer>
+      </section>
+    </div>
+  </Teleport>
+  <Teleport to="body">
+    <div v-if="deleteTarget" class="publish-backdrop" @click.self="deleteTarget = null">
+      <section class="publish-dialog delete-dialog" role="dialog" aria-modal="true" aria-labelledby="delete-title">
+        <p class="eyebrow"><span class="eyebrow-dot"></span> KONFIRMASI PENGHAPUSAN</p>
+        <h2 id="delete-title">Hapus pengumuman?</h2>
+        <p class="publish-copy">Pengumuman ini akan dihapus permanen dan tidak dapat dipulihkan.</p>
+        <div class="publish-preview"><span>Pengumuman yang akan dihapus</span><strong>{{ deleteTarget.judul }}</strong></div>
+        <footer class="publish-actions">
+          <button type="button" class="cancel-button" @click="deleteTarget = null">Batal</button>
+          <button type="button" class="delete-button" @click="confirmDelete">Hapus pengumuman</button>
+        </footer>
       </section>
     </div>
   </Teleport>
@@ -222,6 +311,8 @@ const togglePublish = item => {
 .row-actions { display:flex; align-items:flex-start; gap:15px; padding-top:18px; }
 .text-action { border:0; padding:3px 0; color:#486d4e; background:none; font-family:inherit; font-size:12px; font-weight:650; cursor:pointer; white-space:nowrap; }
 .text-action:hover { color:#244c2e; text-decoration:underline; text-underline-offset:3px; }
+.danger-action { color:#a14d4d; }
+.danger-action:hover { color:#8b3030; }
 .empty-state { display:grid; gap:5px; padding:50px 12px; text-align:center; color:var(--announce-muted); font-size:13px; }
 .empty-state strong { color:var(--announce-ink); font-size:15px; }
 .editor-backdrop { position:fixed; z-index:1000; inset:0; display:grid; place-items:center; padding:24px; background:rgba(26,38,30,.42); backdrop-filter:blur(3px); }
@@ -235,6 +326,7 @@ const togglePublish = item => {
 .form-field { display:grid; gap:7px; color:#647368; font-size:12px; font-weight:700; }
 .form-field input,.form-field select { width:100%; box-sizing:border-box; height:43px; border:1px solid #dfe7df; border-radius:7px; padding:0 12px; outline:none; color:#2d4033; background:#fff; font-family:inherit; font-size:14px; font-weight:500; }
 .form-field input:focus,.form-field select:focus { border-color:#7e9e81; box-shadow:0 0 0 3px rgba(94,135,100,.12); }
+.effective-date-field { grid-column:1 / -1; }.form-field small { color:#8b978d; font-size:11px; font-weight:500; }.checkbox-field > span { display:flex; align-items:center; gap:8px; color:#405346; }.checkbox-field input { width:16px; height:16px; accent-color:#426d4c; }.date-range-fields { display:grid; grid-template-columns:repeat(2,minmax(0,260px)); gap:16px; margin-top:12px; }.form-field em { color:#9aa49b; font-size:10px; font-style:normal; font-weight:500; }
 .content-heading { display:flex; align-items:flex-end; justify-content:space-between; gap:14px; margin:27px 0 11px; }
 .content-heading h3 { margin:0; font-size:15px; }
 .content-heading p { margin:4px 0 0; color:#859187; font-size:12px; }
@@ -266,6 +358,8 @@ const togglePublish = item => {
 .rich-preview :deep(h2),.rich-preview :deep(h3) { margin:10px 0 6px; }
 .rich-preview :deep(ul),.rich-preview :deep(ol) { padding-left:22px; }
 .rich-preview :deep(a) { color:#426d4c; text-decoration:underline; }
+.publish-backdrop { position:fixed; z-index:1100; inset:0; display:grid; place-items:center; padding:24px; background:rgba(26,38,30,.42); backdrop-filter:blur(3px); }.publish-dialog { display:grid; width:min(520px,100%); gap:12px; border:1px solid #dfe7df; border-radius:13px; padding:25px; background:#fff; box-shadow:0 22px 70px rgba(24,38,27,.2); }.publish-dialog .eyebrow { margin-bottom:0; font-size:10px; }.publish-dialog h2 { margin:0; font-size:22px; letter-spacing:-.035em; }.publish-copy { margin:0 0 5px; color:#78877b; font-size:13px; line-height:1.55; }.publish-range-fields { margin-top:0; }.publish-preview { display:grid; gap:4px; border:1px solid #dfe9df; border-radius:8px; padding:11px; background:#f6faf5; }.publish-preview span { color:#536557; font-size:12px; }.publish-preview strong { color:#426d4c; font-size:13px; }.publish-actions { display:flex; justify-content:flex-end; gap:9px; margin-top:7px; }
+.delete-dialog .publish-preview { border-color:#f0dede; background:#fff8f8; }.delete-dialog .publish-preview strong { color:#8b3030; }.delete-button { border:0; border-radius:7px; padding:10px 15px; color:#fff; background:#a14d4d; font-family:inherit; font-size:13px; font-weight:700; cursor:pointer; }.delete-button:hover { background:#8b3030; }
 @media (max-width:700px) {
   .page-head { align-items:flex-start; flex-direction:column; }
   .create-button { width:100%; justify-content:center; }
@@ -279,6 +373,7 @@ const togglePublish = item => {
   .editor-dialog { width:100%; max-height:100dvh; height:100%; border:0; border-radius:0; }
   .editor-header,.editor-body { padding-right:17px; padding-left:17px; }
   .editor-fields { grid-template-columns:1fr; }
+  .date-range-fields { grid-template-columns:1fr; }
   .content-heading { align-items:flex-start; flex-direction:column; }
   .editor-footer { align-items:stretch; flex-direction:column; padding:14px 17px; }
   .editor-footer > div { justify-content:flex-end; }
