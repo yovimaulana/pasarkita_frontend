@@ -86,7 +86,7 @@ const clearFilters = () => { query.value = ''; activeStatus.value = 'ALL'; activ
           <div><h2>Denah lapak</h2><p>{{ filteredStalls.length }} dari {{ stalls.length }} lapak ditampilkan</p></div>
           <span class="map-live-label"><i></i> Peta interaktif</span>
         </header>
-        <StallMap :stalls="filteredStalls" :selected="sel" selected-color="#dbeafe" @select="sel = $event" />
+        <StallMap :stalls="filteredStalls" :selected="sel" selected-color="#dbeafe" scroll-hint entrance-arrows @select="sel = $event" />
         <div class="map-help"><span class="help-icon" aria-hidden="true">↖</span><p>Pilih salah satu lapak pada denah untuk melihat informasi lengkapnya.</p></div>
         <div v-if="!filteredStalls.length" class="map-empty-overlay" role="status">
           <div class="empty-map-icon" aria-hidden="true">⌕</div><strong>Lapak tidak ditemukan</strong><span>Coba ubah kata kunci atau filter pencarian.</span>

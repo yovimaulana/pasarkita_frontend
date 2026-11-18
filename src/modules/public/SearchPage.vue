@@ -29,7 +29,7 @@ const openingHours = stall => stall.jamBuka && stall.jamTutup ? `${stall.jamBuka
     <div class="field" style="flex:1;min-width:160px;margin:0"><select v-model="kom" aria-label="Komoditas"><option value="">Semua komoditas</option><option v-for="(_, k) in KOMODITAS" :key="k">{{ k }}</option></select></div>
     <button class="btn ghost" @click="mode = mode === 'tabel' ? 'peta' : 'tabel'; selectedStall = null">Lihat {{ mode === 'tabel' ? 'peta' : 'tabel' }}</button>
   </div>
-  <StallMap v-if="mode === 'peta'" :stalls="stalls" :selected="selectedStall" :filter="match" @select="selectedStall = $event" />
+  <StallMap v-if="mode === 'peta'" :stalls="stalls" :selected="selectedStall" :filter="match" legend-top scroll-hint entrance-arrows @select="selectedStall = $event" />
   <Modal :open="!!selectedStall" :title="`Detail lapak ${selectedStall?.kode || ''}`" @close="selectedStall = null">
     <article v-if="selectedStall" class="stall-detail">
       <header class="detail-hero">
