@@ -26,3 +26,22 @@ export const NAV = [
   { to: '/tiket-saya', label: 'Tiket saya', roles: ['PEDAGANG'], mod: 'maintenance/TiketSaya' },
   { to: '/akun', label: 'Akun', roles: ['UPT', 'PETUGAS', 'PEDAGANG'], mod: 'iam/AccountPage' }
 ]
+
+// Navigasi primer mobile dibatasi pada alur yang paling sering dipakai tiap role.
+// Rute lain tetap tersedia melalui menu sekunder dan tautan kontekstual di halaman.
+export const PRIMARY_NAV = {
+  PEDAGANG: [
+    { to: '/', label: 'Beranda', paths: ['/'] },
+    { to: '/pengajuan-lapak', label: 'Lapak', paths: ['/pengajuan-lapak', '/riwayat-pengajuan', '/perpanjangan', '/riwayat-perpanjangan', '/profil-usaha'] },
+    { to: '/pembayaran', label: 'Pembayaran', paths: ['/pembayaran'] },
+    { to: '/lapor-kerusakan', label: 'Keluhan', paths: ['/lapor-kerusakan', '/tiket-saya'] },
+    { to: '/akun', label: 'Akun', paths: ['/akun'] }
+  ],
+  PETUGAS: [
+    { to: '/', label: 'Beranda', paths: ['/'] },
+    { to: '/menunggu-pembayaran', label: 'Retribusi', paths: ['/menunggu-pembayaran', '/riwayat-pembayaran'] },
+    { to: '/approval-lapak', label: 'Approval', paths: ['/approval-lapak'] },
+    { to: '/dashboard-kerusakan', label: 'Pemeliharaan', paths: ['/dashboard-kerusakan', '/clustering-tiket'] },
+    { to: '/akun', label: 'Info / akun', paths: ['/akun', '/komoditas', '/harga-harian', '/riwayat-harga', '/pengumuman'] }
+  ]
+}

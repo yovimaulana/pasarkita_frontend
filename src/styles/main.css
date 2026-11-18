@@ -67,6 +67,7 @@ p { margin: 0; }
 .account-signin { width: 100%; }
 .main { width: 100%; max-width: 1600px; min-width: 0; margin-inline: auto; padding: 35px clamp(24px, 4vw, 58px) 64px; }
 .mobile-bar { display: none; }
+.bottom-nav { display: none; }
 
 .awning { height: 5px; margin: -35px calc(-1 * clamp(24px, 4vw, 58px)) 30px; background: linear-gradient(90deg, var(--daun) 0 72%, #dce8d7 72% 100%); }
 .wrap { max-width: 1120px; margin: auto; padding: 0 20px; }
@@ -182,12 +183,18 @@ button, .nav-link { -webkit-user-select: none; user-select: none; }
   .mobile-page-title { overflow: hidden; margin-left: auto; color: var(--ink2); font-size: .85rem; text-overflow: ellipsis; white-space: nowrap; }
   .menu-toggle { display: grid; width: 40px; height: 40px; flex: none; align-content: center; justify-items: center; gap: 5px; border: 1px solid var(--line); border-radius: 11px; background: #fff; }
   .menu-toggle span { width: 16px; height: 1.5px; border-radius: 2px; background: var(--ink); }
-  .main { padding: 25px 22px calc(42px + env(safe-area-inset-bottom)); }
+  .main { padding: 25px 22px calc(92px + env(safe-area-inset-bottom)); }
   .awning { margin: -25px -22px 24px; }
+  .bottom-nav { position: fixed; right: 0; bottom: 0; left: 0; z-index: 20; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 8px 8px max(8px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: rgb(255 255 255 / 98%); }
+  .bottom-nav-link { display: grid; min-width: 0; min-height: 52px; place-items: center; align-content: center; gap: 4px; padding: 5px 2px; border-radius: 10px; color: var(--ink2); font-size: .68rem; font-weight: 600; line-height: 1.15; text-align: center; text-decoration: none; transition: background-color var(--t-ui) ease, color var(--t-ui) ease, transform var(--t-fast) var(--ease-out); }
+  .bottom-nav-link.active { background: var(--daun-bg); color: var(--daun-dark); }
+  .bottom-nav-link:active { transform: scale(.96); }
+  .bottom-nav-mark { width: 7px; height: 7px; border: 1.5px solid currentColor; border-radius: 50%; }
+  .bottom-nav-link.active .bottom-nav-mark { background: currentColor; }
 }
 @media (max-width: 620px) {
   body { font-size: 15px; }
-  .main { padding: 22px 16px calc(32px + env(safe-area-inset-bottom)); }
+  .main { padding: 22px 16px calc(92px + env(safe-area-inset-bottom)); }
   .awning { margin: -22px -16px 21px; }
   .main > .grid[style*='grid-template-columns'] { grid-template-columns: minmax(0, 1fr) !important; }
   .main > .grid.g2.rise { gap: 22px !important; }

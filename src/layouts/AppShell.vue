@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { NAV } from '@/router/nav'
+import { NAV, PRIMARY_NAV } from '@/router/nav'
 import { useAuth } from '@/composables/useAuth'
 const { user, logout } = useAuth(), router = useRouter(), route = useRoute()
 const menuOpen = ref(false)
@@ -27,6 +27,9 @@ const groups = computed(() => {
   }
   return [...grouped].map(([label, links]) => ({ label, links }))
 })
+const primaryItems = computed(() => PRIMARY_NAV[user.value?.role] || [])
+const showBottomNav = computed(() => user.value?.status === 'VERIFIED' && primaryItems.value.length > 0)
+const isPrimaryActive = item => item.paths.includes(route.path)
 const pageTitle = computed(() => route.meta.title || 'Beranda')
 const out = () => { logout(); router.push('/masuk') }
 watch(() => route.fullPath, () => { menuOpen.value = false })
@@ -78,6 +81,19 @@ watch(() => route.fullPath, () => { menuOpen.value = false })
         </nav>
       </div>
     </Transition>
+    <nav v-if="showBottomNav" class="bottom-nav" aria-label="Navigasi utama">
+      <router-link
+        v-for="item in primaryItems"
+        :key="item.to"
+        :to="item.to"
+        class="bottom-nav-link"
+        :class="{ active: isPrimaryActive(item) }"
+        :aria-current="isPrimaryActive(item) ? 'page' : undefined"
+      >
+        <span class="bottom-nav-mark" aria-hidden="true"></span>
+        <span>{{ item.label }}</span>
+      </router-link>
+    </nav>
     <main class="main"><router-view /></main>
   </div>
 </template>
