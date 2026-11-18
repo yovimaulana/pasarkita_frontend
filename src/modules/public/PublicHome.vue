@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { api, KOMODITAS, rupiah } from '@/services/mock'
 import { db } from '@/services/store'
 import { sanitizeAnnouncementHtml } from '@/services/announcementContent'
+import PedagangCTA from '@/components/PedagangCTA.vue'
 
 const harga = ref([])
 const info = ref([])
@@ -47,6 +48,18 @@ const submitSearch = () => {
   <main class="market-home">
     <div class="home-awning"><span></span></div>
 
+    <section class="market-status" aria-label="Status pasar">
+      <span class="status-open"><i></i>Pasar buka</span>
+      <strong>05.00–13.00</strong>
+      <span>Hari ini, Pasar Kita</span>
+    </section>
+
+    <nav class="public-quick-nav" aria-label="Akses cepat">
+      <a href="#harga">Harga hari ini</a>
+      <router-link to="/peta">Peta lapak</router-link>
+      <a href="#pengumuman">Pengumuman</a>
+    </nav>
+
     <section class="home-hero">
       <div class="hero-copy">
         <p class="hero-eyebrow"><i></i> PASAR RAKYAT · INFORMASI HARI INI</p>
@@ -81,7 +94,7 @@ const submitSearch = () => {
       </aside>
     </section>
 
-    <section class="price-section" aria-labelledby="price-heading">
+    <section id="harga" class="price-section" aria-labelledby="price-heading">
       <header class="section-heading">
         <div><p class="section-kicker">PANTAU HARGA</p><h2 id="price-heading">Harga bahan pilihan</h2><p class="section-note">Lihat harga yang tercatat untuk komoditas pasar.</p></div>
         <label class="price-search"><span aria-hidden="true">⌕</span><input v-model="priceQuery" type="search" placeholder="Cari komoditas" aria-label="Cari komoditas"></label>
@@ -94,20 +107,22 @@ const submitSearch = () => {
           <span class="price-card-number">{{ String(index + 1).padStart(2, '0') }}</span>
           <p>{{ item.nama }}</p>
           <strong>{{ rupiah(item.harga) }}</strong>
-          <div class="price-card-foot"><span>per satuan</span><span :class="item.delta > 0 ? 'trend-up' : 'trend-down'">{{ item.delta > 0 ? 'Naik' : 'Turun' }} {{ rupiah(Math.abs(item.delta)) }}</span></div>
+          <div class="price-card-foot"><span>per satuan · 2 Nov 2026</span><span :class="item.delta > 0 ? 'trend-up' : 'trend-down'">{{ item.delta > 0 ? 'Naik' : 'Turun' }} {{ rupiah(Math.abs(item.delta)) }}</span></div>
         </article>
         <p v-if="!latestPrices.length" class="price-empty">Belum ada komoditas yang cocok. Coba kategori atau kata kunci lain.</p>
       </div>
       <p class="price-disclaimer">Harga dapat berubah mengikuti kondisi pasar. Gunakan sebagai panduan sebelum berbelanja.</p>
     </section>
 
-    <section class="notice-section" aria-labelledby="notice-heading">
+    <PedagangCTA />
+
+    <section id="pengumuman" class="notice-section" aria-labelledby="notice-heading">
       <div class="notice-heading">
         <div><p class="section-kicker">DARI PENGELOLA PASAR</p><h2 id="notice-heading">Kabar dari pasar</h2><p class="section-note">Informasi operasional, layanan, dan kegiatan terbaru.</p></div>
         <span class="notice-count">{{ info.length }} <small>informasi</small></span>
       </div>
       <div v-if="info.length" class="notice-grid">
-        <article v-for="(announcement, index) in info" :key="announcement.id" class="notice-card" :class="{ featured: index === 0 }">
+        <article v-for="(announcement, index) in info.slice(0, 2)" :key="announcement.id" class="notice-card" :class="{ featured: index === 0 }">
           <div class="notice-meta"><span class="notice-category"><i></i>{{ announcement.tag || 'Umum' }}</span><time>{{ announcement.tgl }}</time></div>
           <h3>{{ announcement.judul }}</h3>
           <div class="notice-content" v-html="sanitizeAnnouncementHtml(announcement.isi)"></div>
@@ -123,6 +138,21 @@ const submitSearch = () => {
 
 <style scoped>
 .market-home { --home-ink:#26372d; --home-muted:#778379; --home-line:#e0e6dc; color:var(--home-ink); }
+.market-status { display:flex; align-items:center; gap:10px; margin:-18px 0 18px; color:#718073; font-size:12px; }
+.market-status strong { color:#2d4d35; font-size:14px; }
+.status-open { display:inline-flex; align-items:center; gap:6px; color:#356a43; font-weight:700; }
+.status-open i { width:7px; height:7px; border-radius:50%; background:#4d8a57; }
+.public-quick-nav { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:30px; }
+.public-quick-nav a { padding:9px 13px; border:1px solid #dfe7dc; border-radius:9px; color:#466d4c; background:#fff; font-size:12px; font-weight:650; text-decoration:none; }
+.public-quick-nav a:hover { border-color:#a9c5a6; background:#f0f6ef; }
+.merchant-cta { position:relative; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:18px 30px; align-items:center; margin:34px 0 20px; padding:25px 28px; border-radius:14px; background:#285d3d; color:#fff; }
+.merchant-cta h2 { color:#fff; font-size:clamp(21px,3vw,30px); }
+.merchant-cta p { max-width:52ch; margin-top:7px; color:#dcebdd; font-size:14px; }
+.merchant-cta-actions { display:flex; align-items:center; gap:16px; }
+.merchant-cta-login { min-width:170px; border-color:#f4d98d; background:#f4d98d; color:#26372d; }
+.merchant-cta-login:hover { border-color:#fff; background:#fff; color:#26372d; }
+.merchant-cta-register { color:#fff; font-size:13px; font-weight:700; text-decoration:underline; text-underline-offset:4px; white-space:nowrap; }
+.merchant-cta-dismiss { position:absolute; top:10px; right:12px; width:30px; height:30px; border:0; background:none; color:#dcebdd; font-size:22px; }
 .home-awning { height:5px; margin:-35px calc(-1 * clamp(24px,4vw,58px)) 42px; background:#e8ece2; }
 .home-awning span { display:block; width:31%; height:100%; background:#39744f; }
 .home-hero { display:grid; grid-template-columns:minmax(0,1.05fr) minmax(360px,.75fr); align-items:center; gap:clamp(35px,7vw,105px); padding:5px 0 68px; }
@@ -232,6 +262,9 @@ const submitSearch = () => {
   .price-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
 }
 @media (max-width:720px) {
+  .market-status { margin-top:-8px; }
+  .public-quick-nav { margin-bottom:20px; overflow-x:auto; flex-wrap:nowrap; }
+  .public-quick-nav a { flex:none; }
   .home-awning { margin:-25px -22px 28px; }
   .home-hero { grid-template-columns:1fr; gap:27px; padding-bottom:40px; }
   .hero-copy h1 { max-width:10ch; font-size:clamp(3.4rem,13vw,5rem); }
@@ -241,6 +274,10 @@ const submitSearch = () => {
   .price-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .notice-grid { grid-template-columns:1fr; }
   .notice-card { min-height:150px; }
+  .merchant-cta { grid-template-columns:1fr; gap:15px; padding:22px 18px; }
+  .merchant-cta-actions { display:grid; gap:10px; }
+  .merchant-cta-login { width:100%; min-height:48px; }
+  .merchant-cta-register { justify-self:center; }
 }
 @media (max-width:480px) {
   .home-awning { margin:-22px -16px 24px; }

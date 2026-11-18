@@ -3,8 +3,10 @@ import { ref, computed, onMounted } from 'vue'
 import StallMap from '@/components/StallMap.vue'
 import { api, TIPE } from '@/services/mock'
 import { db } from '@/services/store'
+import { useRoute } from 'vue-router'
 
 const stalls = ref([])
+const route = useRoute()
 const sel = ref(null)
 const query = ref('')
 const activeStatus = ref('ALL')
@@ -16,6 +18,7 @@ onMounted(async () => {
     const profile = db.milik.find(item => item.kode === stall.kode)
     return profile ? { ...stall, ...profile, status: 'BOOKED' } : stall
   })
+  if (typeof route.query.stall === 'string') sel.value = stalls.value.find(stall => stall.kode === route.query.stall) || null
 })
 
 const statusFilters = [

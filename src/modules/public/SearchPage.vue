@@ -5,6 +5,7 @@ import StallMap from '@/components/StallMap.vue'
 import Modal from '@/components/Modal.vue'
 import { api, KOMODITAS, TIPE } from '@/services/mock'
 import { db } from '@/services/store'
+import { RouterLink } from 'vue-router'
 const route = useRoute()
 const stalls = ref([]), q = ref(typeof route.query.q === 'string' ? route.query.q : ''), kom = ref(''), mode = ref('tabel'), selectedStall = ref(null)
 onMounted(async () => {
@@ -66,6 +67,19 @@ const openingHours = stall => stall.jamBuka && stall.jamTutup ? `${stall.jamBuka
       <div><h2>Lapak yang cocok</h2><p class="hint">Pilih dari pedagang dan komoditas yang tersedia di pasar.</p></div>
       <span class="results-count" aria-live="polite"><strong>{{ hasil.length }}</strong> lapak ditemukan</span>
     </header>
+    <div class="mobile-stall-list">
+      <article v-for="s in hasil" :key="`mobile-${s.id}`" class="mobile-stall-card">
+        <div class="stall-identity"><span class="stall-code">{{ s.kode }}</span><div><strong>{{ s.nama }}</strong><span>{{ s.pemilik || 'Pedagang pasar' }}</span></div></div>
+        <p>{{ s.lokasi }} · {{ TIPE[s.tipe] }}</p>
+        <div class="commodity-list"><span v-for="b in s.barang.slice(0, 3)" :key="b" class="commodity-tag">{{ b }}</span></div>
+        <div class="mobile-stall-actions">
+          <button class="table-detail-button" type="button" @click="selectedStall = s">Lihat detail</button>
+          <RouterLink class="map-stall-link" :to="{ path: '/peta', query: { stall: s.kode } }">Buka di peta →</RouterLink>
+          <a v-if="s.wa" class="map-stall-link" :href="`https://wa.me/${String(s.wa).replace(/\D/g, '')}`" target="_blank" rel="noreferrer">Kontak</a>
+        </div>
+      </article>
+      <p v-if="!hasil.length" class="mobile-empty">Belum ada lapak yang cocok.</p>
+    </div>
     <div class="table-scroll" tabindex="0" aria-label="Tabel hasil pencarian, geser ke samping untuk melihat semua kolom">
       <table class="search-table">
         <caption class="sr-only">Daftar lapak yang cocok dengan pencarian</caption>
@@ -128,6 +142,13 @@ const openingHours = stall => stall.jamBuka && stall.jamTutup ? `${stall.jamBuka
 .empty-results strong { color: var(--ink-strong); font-size: .9rem; }
 .empty-results span { color: var(--ink2); font-size: .82rem; }
 .table-scroll-note { display: none; padding: 0 18px 13px; color: var(--ink2); font-size: .75rem; }
+.mobile-stall-list { display:none; }
+.mobile-stall-card { display:grid; gap:11px; padding:16px; border-bottom:1px solid var(--line); }
+.mobile-stall-card:last-child { border-bottom:0; }
+.mobile-stall-card > p { margin:0; color:var(--ink2); font-size:.8rem; }
+.mobile-stall-actions { display:flex; flex-wrap:wrap; align-items:center; gap:9px; }
+.map-stall-link { color:var(--daun-dark); font-size:.76rem; font-weight:700; text-decoration:none; }
+.mobile-empty { padding:25px 16px; color:var(--ink2); text-align:center; }
 .stall-detail { display: grid; gap: 20px; }
 .detail-hero { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 17px; border: 1px solid #e1ebdf; border-radius: 14px; background: linear-gradient(135deg, #f3f8f1, #fbfcf9 72%); }
 .detail-identity { display: flex; min-width: 0; align-items: center; gap: 13px; }
@@ -165,6 +186,8 @@ const openingHours = stall => stall.jamBuka && stall.jamTutup ? `${stall.jamBuka
   .results-heading .hint { max-width: 31ch; font-size: .78rem; }
   .results-count { padding: 5px 8px; font-size: .74rem; }
   .search-table { min-width: 980px; }
+  .mobile-stall-list { display:block; }
+  .table-scroll, .table-scroll-note { display:none; }
   .search-table th, .search-table td { padding-inline: 13px; }
   .table-scroll-note { display: block; }
   .stall-detail { gap: 17px; }

@@ -17,7 +17,7 @@ router.beforeEach(to => {
   expirePendingInvoices()
   const { user } = useAuth(), roles = to.meta.roles
   if (!roles || roles.includes('*')) return true
-  if (!user.value) return '/masuk'
+  if (!user.value) return { path: '/masuk', query: { redirect: to.fullPath } }
   if (user.value.status !== 'VERIFIED') return '/status-verifikasi'
   return roles.includes(user.value.role) ? true : '/'
 })

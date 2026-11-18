@@ -29,7 +29,15 @@ const groups = computed(() => {
 })
 const primaryItems = computed(() => PRIMARY_NAV[user.value?.role] || [])
 const showBottomNav = computed(() => user.value?.status === 'VERIFIED' && primaryItems.value.length > 0)
+const isGuest = computed(() => !user.value)
+const guestItems = [
+  { to: '/', label: 'Harga', hash: '#harga' },
+  { to: '/pencarian', label: 'Cari' },
+  { to: '/peta', label: 'Peta' },
+  { to: '/', label: 'Info', hash: '#pengumuman' }
+]
 const isPrimaryActive = item => item.paths.includes(route.path)
+const isGuestActive = item => item.to === route.path && (!item.hash || route.hash === item.hash)
 const pageTitle = computed(() => route.meta.title || 'Beranda')
 const out = () => { logout(); router.push('/masuk') }
 watch(() => route.fullPath, () => { menuOpen.value = false })
@@ -39,7 +47,8 @@ watch(() => route.fullPath, () => { menuOpen.value = false })
     <header class="mobile-bar">
       <router-link to="/" class="logo">Pasar<i>Kita</i></router-link>
       <span class="mobile-page-title">{{ pageTitle }}</span>
-      <button class="menu-toggle" type="button" :aria-expanded="menuOpen" aria-controls="mobile-menu" :aria-label="menuOpen ? 'Tutup menu' : 'Buka menu'" @click="menuOpen = !menuOpen">
+      <RouterLink v-if="isGuest" class="mobile-login-link" to="/masuk">Masuk</RouterLink>
+      <button v-else class="menu-toggle" type="button" :aria-expanded="menuOpen" aria-controls="mobile-menu" :aria-label="menuOpen ? 'Tutup menu' : 'Buka menu'" @click="menuOpen = !menuOpen">
         <span></span><span></span>
       </button>
     </header>
@@ -81,14 +90,14 @@ watch(() => route.fullPath, () => { menuOpen.value = false })
         </nav>
       </div>
     </Transition>
-    <nav v-if="showBottomNav" class="bottom-nav" aria-label="Navigasi utama">
+    <nav v-if="showBottomNav || isGuest" class="bottom-nav" :class="{ 'guest-bottom-nav': isGuest }" aria-label="Navigasi utama">
       <router-link
-        v-for="item in primaryItems"
+        v-for="item in isGuest ? guestItems : primaryItems"
         :key="item.to"
-        :to="item.to"
+        :to="{ path: item.to, hash: item.hash }"
         class="bottom-nav-link"
-        :class="{ active: isPrimaryActive(item) }"
-        :aria-current="isPrimaryActive(item) ? 'page' : undefined"
+        :class="{ active: isGuest ? isGuestActive(item) : isPrimaryActive(item) }"
+        :aria-current="(isGuest ? isGuestActive(item) : isPrimaryActive(item)) ? 'page' : undefined"
       >
         <span class="bottom-nav-mark" aria-hidden="true"></span>
         <span>{{ item.label }}</span>

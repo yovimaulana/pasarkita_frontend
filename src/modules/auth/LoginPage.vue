@@ -1,14 +1,15 @@
 <script setup>
 import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useAuth } from '@/composables/useAuth'
 import { toast } from '@/composables/useToast'
+import { db } from '@/services/store'
 
 const nik = ref('')
 const password = ref('')
 const showPassword = ref(false)
 const demoOpen = ref(false)
-const router = useRouter()
+const router = useRouter(), route = useRoute()
 const { login } = useAuth()
 const demoAccounts = [
   { role: 'PEDAGANG', status: 'VERIFIED', name: 'Bu Sri (Pedagang)', detail: 'Jelajahi layanan untuk pedagang' },
@@ -19,7 +20,12 @@ const demoAccounts = [
 
 const signIn = (role, status, name, accountPassword = password.value) => {
   login({ role, status, nama: name, nik: nik.value, password: accountPassword || 'PasarKita!2026' })
-  router.push(status === 'VERIFIED' ? '/' : '/status-verifikasi')
+  if (status === 'VERIFIED') {
+    const stall = db.milik.find(item => item.pemilik && name.toLocaleLowerCase('id').includes(item.pemilik.toLocaleLowerCase('id')))
+    toast(`Selamat datang, ${name}. Lapak Anda: ${stall?.kode || 'belum ditetapkan'}.`)
+  }
+  const redirect = typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/') ? route.query.redirect : '/'
+  router.push(status === 'VERIFIED' ? redirect : '/status-verifikasi')
 }
 const submit = () => {
   if (!nik.value.trim() || !password.value) {
