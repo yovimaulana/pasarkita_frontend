@@ -7,6 +7,8 @@ import { db } from '@/services/store'
 
 const nik = ref('')
 const password = ref('')
+const nikError = ref('')
+const passwordError = ref('')
 const showPassword = ref(false)
 const demoOpen = ref(false)
 const router = useRouter(), route = useRoute()
@@ -28,11 +30,20 @@ const signIn = (role, status, name, accountPassword = password.value) => {
   router.push(status === 'VERIFIED' ? redirect : '/status-verifikasi')
 }
 const submit = () => {
-  if (!nik.value.trim() || !password.value) {
-    toast('NIK dan kata sandi wajib diisi.', 'err')
+  nikError.value = nik.value.trim() ? '' : 'NIK wajib diisi.'
+  passwordError.value = password.value ? '' : 'Kata sandi wajib diisi.'
+  if (nikError.value || passwordError.value) {
     return
   }
   signIn('PEDAGANG', 'VERIFIED', 'Bu Sri')
+}
+const updateNik = (event) => {
+  nik.value = event.target.value.replace(/\D/g, '').slice(0, 16)
+  event.target.value = nik.value
+  if (nik.value) nikError.value = ''
+}
+const updatePassword = () => {
+  if (password.value) passwordError.value = ''
 }
 </script>
 
@@ -67,14 +78,16 @@ const submit = () => {
         </div>
 
         <form class="login-form" @submit.prevent="submit">
-          <div class="login-field">
+          <div class="login-field" :class="{ 'has-error': nikError }">
             <label for="login-nik">Nomor Induk Kependudukan</label>
-            <div class="input-shell"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="11" r="2"/><path d="M6.5 16c.7-1.4 1.6-2 2.5-2s1.8.6 2.5 2M14.5 10h3M14.5 14h3"/></svg><input id="login-nik" v-model="nik" type="text" inputmode="numeric" autocomplete="username" placeholder="Masukkan 16 digit NIK" aria-describedby="nik-note"></div>
-            <small id="nik-note">Gunakan NIK yang terdaftar pada akun Anda.</small>
+            <div class="input-shell"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="11" r="2"/><path d="M6.5 16c.7-1.4 1.6-2 2.5-2s1.8.6 2.5 2M14.5 10h3M14.5 14h3"/></svg><input id="login-nik" :value="nik" @input="updateNik" type="text" inputmode="numeric" autocomplete="username" placeholder="Masukkan 16 digit NIK" maxlength="16" :aria-invalid="!!nikError" aria-describedby="nik-note" :aria-errormessage="nikError ? 'nik-error' : undefined"></div>
+            <small id="nik-note">{{ nik.length }}/16 digit · Gunakan NIK yang terdaftar pada akun Anda.</small>
+            <small v-if="nikError" id="nik-error" class="field-error" role="alert">{{ nikError }}</small>
           </div>
-          <div class="login-field">
+          <div class="login-field" :class="{ 'has-error': passwordError }">
             <label for="login-password">Kata sandi</label>
-            <div class="input-shell"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="10" width="15" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg><input id="login-password" v-model="password" :type="showPassword ? 'text' : 'password'" autocomplete="current-password" placeholder="Masukkan kata sandi"><button class="password-toggle" type="button" :aria-label="showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'" :aria-pressed="showPassword" @click="showPassword = !showPassword"><svg v-if="!showPassword" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.3-6 9.5-6 9.5 6 9.5 6-3.3 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5"/></svg><svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="m3 3 18 18M10.6 6.2A10.7 10.7 0 0 1 12 6c6.2 0 9.5 6 9.5 6a14.5 14.5 0 0 1-3.1 3.8M6.2 6.3C3.8 8 2.5 12 2.5 12s3.3 6 9.5 6c1.2 0 2.2-.2 3.2-.6"/></svg></button></div>
+            <div class="input-shell"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="10" width="15" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg><input id="login-password" v-model="password" @input="updatePassword" :type="showPassword ? 'text' : 'password'" autocomplete="current-password" placeholder="Masukkan kata sandi" :aria-invalid="!!passwordError" :aria-describedby="passwordError ? 'password-error' : undefined"><button class="password-toggle" type="button" :aria-label="showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'" :aria-pressed="showPassword" @click="showPassword = !showPassword"><svg v-if="!showPassword" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.3-6 9.5-6 9.5 6 9.5 6-3.3 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5"/></svg><svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="m3 3 18 18M10.6 6.2A10.7 10.7 0 0 1 12 6c6.2 0 9.5 6 9.5 6a14.5 14.5 0 0 1-3.1 3.8M6.2 6.3C3.8 8 2.5 12 2.5 12s3.3 6 9.5 6c1.2 0 2.2-.2 3.2-.6"/></svg></button></div>
+            <small v-if="passwordError" id="password-error" class="field-error">{{ passwordError }}</small>
           </div>
 
           <div class="form-links"><RouterLink to="/reset-password">Lupa kata sandi?</RouterLink></div>
@@ -125,6 +138,8 @@ const submit = () => {
 .input-shell input { width:100%; min-width:0; height:45px; border:0; outline:0; color:#304234; background:transparent; font-size:14px; }
 .input-shell input::placeholder { color:#a4ada4; }
 .login-field > small { color:#536457; font-size:12px; }
+.login-field.has-error > label,.login-field .field-error { color:#b64035; }
+.login-field.has-error .input-shell { border-color:#c85b50; }
 .password-toggle { display:grid; width:32px; height:32px; flex:none; place-items:center; border:0; border-radius:6px; color:#758477; background:transparent; }
 .password-toggle:hover { color:#315d3f; background:#f1f5ef; }
 .password-toggle svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
