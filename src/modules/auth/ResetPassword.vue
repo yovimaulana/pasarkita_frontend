@@ -8,6 +8,8 @@ const nik = ref('')
 const otp = ref('')
 const pw = ref('')
 const showPassword = ref(false)
+const confirmOpen = ref(false)
+const isProcessing = ref(false)
 const router = useRouter()
 const steps = ['Identitas', 'Verifikasi', 'Kata sandi baru']
 const passwordChecks = computed(() => [
@@ -32,9 +34,18 @@ const next = () => {
     step.value = 3
   } else {
     if (!passwordChecks.value.every((check) => check.valid)) return toast('Kata sandi minimal 8 karakter dan memuat karakter spesial.', 'err')
-    toast('Kata sandi diubah. Silakan masuk.')
-    router.push('/masuk')
+    confirmOpen.value = true
   }
+}
+
+const confirmPasswordChange = async () => {
+  if (isProcessing.value) return
+  isProcessing.value = true
+  await new Promise((resolve) => setTimeout(resolve, 1300))
+  isProcessing.value = false
+  confirmOpen.value = false
+  toast('Kata sandi diubah. Silakan masuk.')
+  router.push('/masuk')
 }
 
 const previous = () => {
@@ -110,6 +121,20 @@ const previous = () => {
     </section>
 
     <footer class="reset-footer"><span>© 2026 PasarKita</span><span>Ruang bersama untuk pasar Indonesia</span><RouterLink to="/">Kembali ke beranda <b aria-hidden="true">↗</b></RouterLink></footer>
+
+    <div v-if="confirmOpen" class="confirm-overlay" @click.self="!isProcessing && (confirmOpen = false)">
+      <section class="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-description">
+        <span class="confirm-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3.5 20 7v5.2c0 4.1-2.8 7.1-8 8.8-5.2-1.7-8-4.7-8-8.8V7l8-3.5Z"/><path d="m8.5 12 2.2 2.2 4.8-4.8"/></svg></span>
+        <h2 id="confirm-title">Simpan kata sandi baru?</h2>
+        <p id="confirm-description">Pastikan isian kata sandi sudah benar dan Anda dapat mengingatnya. Setelah disimpan, gunakan kata sandi ini untuk masuk kembali.</p>
+        <div v-if="isProcessing" class="confirm-progress" role="status" aria-label="Sedang memproses perubahan kata sandi"><span></span></div>
+        <p v-if="isProcessing" class="processing-copy">Menyimpan kata sandi baru…</p>
+        <div class="confirm-actions">
+          <button type="button" class="confirm-cancel" :disabled="isProcessing" @click="confirmOpen = false">Periksa lagi</button>
+          <button type="button" class="confirm-submit" :disabled="isProcessing" :aria-busy="isProcessing" @click="confirmPasswordChange"><span>{{ isProcessing ? 'Memproses…' : 'Ya, simpan' }}</span><span v-if="isProcessing" class="confirm-spinner" aria-hidden="true"></span><svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg></button>
+        </div>
+      </section>
+    </div>
   </main>
 </template>
 
@@ -173,6 +198,24 @@ const previous = () => {
 .return-login { display:inline-flex; align-items:center; gap:8px; align-self:flex-start; margin-top:26px; color:#39734a; font-size:13px; font-weight:700; text-decoration:none; }
 .return-login:hover { color:#244d30; text-decoration:underline; }
 .return-login svg { width:15px; height:15px; }
+.confirm-overlay { position:fixed; z-index:40; inset:0; display:grid; place-items:center; padding:20px; background:rgb(27 42 32 / 48%); backdrop-filter:blur(4px); animation:confirm-fade .18s ease-out both; }
+.confirm-dialog { width:min(420px,100%); border:1px solid #e4e9e1; border-radius:16px; padding:26px; background:#fff; box-shadow:0 24px 70px rgb(24 39 28 / 22%); animation:confirm-rise .22s ease-out both; }
+.confirm-mark { display:grid; width:44px; height:44px; place-items:center; margin-bottom:17px; border-radius:13px; color:#39734a; background:#edf4e9; }
+.confirm-mark svg { width:24px; height:24px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
+.confirm-dialog h2 { color:#26392c; font-size:21px; letter-spacing:-.035em; }
+.confirm-dialog > p { margin-top:8px; color:#627164; font-size:13px; line-height:1.6; }
+.confirm-dialog .processing-copy { margin-top:8px; color:#39734a; font-size:12px; font-weight:650; }
+.confirm-progress { height:5px; overflow:hidden; margin-top:20px; border-radius:999px; background:#e7eee4; }
+.confirm-progress span { display:block; width:100%; height:100%; border-radius:inherit; background:linear-gradient(90deg,#39734a,#82a66f); transform:scaleX(0); transform-origin:left; animation:confirm-progress 1.3s ease-out forwards; }
+.confirm-actions { display:flex; justify-content:flex-end; gap:9px; margin-top:23px; }
+.confirm-actions button { display:flex; min-height:43px; align-items:center; justify-content:center; gap:9px; border-radius:8px; padding:0 15px; font-size:13px; font-weight:700; transition:background .16s,transform .16s; }
+.confirm-cancel { border:1px solid #dce4d9; color:#435446; background:#fff; }
+.confirm-cancel:hover:not(:disabled) { background:#f4f7f2; }
+.confirm-submit { border:1px solid #39734a; color:#fff; background:#39734a; }
+.confirm-submit:hover:not(:disabled) { transform:translateY(-1px); background:#285d3a; }
+.confirm-actions button:disabled { cursor:wait; opacity:.8; }
+.confirm-actions svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; }
+.confirm-spinner { width:15px; height:15px; border:2px solid #ffffff75; border-top-color:#fff; border-radius:50%; animation:confirm-spin .65s linear infinite; }
 .reset-footer { display:flex; width:min(1120px,100%); align-items:center; justify-content:space-between; gap:12px; align-self:center; margin:0 auto; padding:0 0 18px; color:#536457; font-size:13px; }
 .reset-footer a { color:#49664c; font-weight:650; text-decoration:none; }
 .reset-footer a:hover { text-decoration:underline; }
@@ -180,6 +223,10 @@ const previous = () => {
 .field-enter-active,.field-leave-active { transition:opacity .12s ease,transform .12s ease; }
 .field-enter-from { opacity:0; transform:translateY(5px); }
 .field-leave-to { opacity:0; transform:translateY(-5px); }
+@keyframes confirm-fade { from { opacity:0; } to { opacity:1; } }
+@keyframes confirm-rise { from { opacity:0; transform:translateY(8px) scale(.98); } to { opacity:1; transform:none; } }
+@keyframes confirm-progress { to { transform:scaleX(1); } }
+@keyframes confirm-spin { to { transform:rotate(360deg); } }
 button:focus-visible,a:focus-visible { outline:3px solid #8eaf88; outline-offset:3px; }
 @media (max-width:850px) {
   .reset-screen { padding-inline:22px; }
