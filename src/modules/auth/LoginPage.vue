@@ -9,6 +9,8 @@ const nik = ref('')
 const password = ref('')
 const nikError = ref('')
 const passwordError = ref('')
+const isLoading = ref(false)
+const loginError = ref(false)
 const showPassword = ref(false)
 const demoOpen = ref(false)
 const router = useRouter(), route = useRoute()
@@ -29,20 +31,25 @@ const signIn = (role, status, name, accountPassword = password.value) => {
   const redirect = typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/') ? route.query.redirect : '/'
   router.push(status === 'VERIFIED' ? redirect : '/status-verifikasi')
 }
-const submit = () => {
+const submit = async () => {
   nikError.value = nik.value.trim() ? '' : 'NIK wajib diisi.'
   passwordError.value = password.value ? '' : 'Kata sandi wajib diisi.'
-  if (nikError.value || passwordError.value) {
-    return
-  }
-  signIn('PEDAGANG', 'VERIFIED', 'Bu Sri')
+  if (nikError.value || passwordError.value || isLoading.value) return
+
+  loginError.value = ''
+  isLoading.value = true
+  await new Promise((resolve) => setTimeout(resolve, 1100))
+  isLoading.value = false
+  loginError.value = true
 }
 const updateNik = (event) => {
   nik.value = event.target.value.replace(/\D/g, '').slice(0, 16)
   event.target.value = nik.value
+  loginError.value = ''
   if (nik.value) nikError.value = ''
 }
 const updatePassword = () => {
+  loginError.value = ''
   if (password.value) passwordError.value = ''
 }
 </script>
@@ -91,7 +98,15 @@ const updatePassword = () => {
           </div>
 
           <div class="form-links"><RouterLink to="/reset-password">Lupa kata sandi?</RouterLink></div>
-          <button class="submit-button" type="submit"><span>Masuk ke akun</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+          <div v-if="isLoading" class="login-progress" role="status" aria-label="Sedang memeriksa akun"><span></span></div>
+          <div v-if="loginError" class="login-error" role="alert">
+            <span class="login-error-icon" aria-hidden="true">!</span>
+            <div>
+              <strong>Login gagal</strong>
+              <p>NIK atau kata sandi tidak valid, atau akun Anda belum terdaftar. Periksa kembali kredensial Anda atau gunakan <RouterLink to="/reset-password">Lupa Kata Sandi</RouterLink> jika diperlukan.</p>
+            </div>
+          </div>
+          <button class="submit-button" type="submit" :disabled="isLoading" :aria-busy="isLoading"><span>{{ isLoading ? 'Memeriksa akun…' : 'Masuk ke akun' }}</span><svg v-if="!isLoading" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg><span v-else class="button-spinner" aria-hidden="true"></span></button>
         </form>
 
         <div class="join-prompt"><span>Belum punya akun?</span><RouterLink to="/daftar">Daftar sekarang <b aria-hidden="true">↗</b></RouterLink></div>
@@ -147,6 +162,15 @@ const updatePassword = () => {
 .form-links a,.join-prompt a { color:#39734a; font-size:13px; font-weight:700; text-decoration:none; }
 .form-links a:hover,.join-prompt a:hover { color:#244d30; text-decoration:underline; }
 .submit-button { display:flex; min-height:48px; align-items:center; justify-content:center; gap:11px; border:0; border-radius:8px; color:#fff; background:#39734a; font-size:14px; font-weight:700; transition:background .18s,transform .18s; }
+.submit-button:disabled { cursor:wait; background:#62866a; }
+.login-progress { height:4px; overflow:hidden; border-radius:999px; background:#e6ece3; }
+.login-progress span { display:block; width:100%; height:100%; border-radius:inherit; background:#39734a; transform:scaleX(0); transform-origin:left; animation:login-progress 1.1s ease-out forwards; }
+.login-error { display:flex; align-items:flex-start; gap:10px; margin-top:-5px; border:1px solid #f0d1cc; border-radius:9px; padding:12px; color:#803b33; background:linear-gradient(135deg,#fff8f6,#fff1ee); font-size:12px; line-height:1.55; box-shadow:0 4px 12px rgb(136 57 45 / 5%); }
+.login-error-icon { display:grid; width:20px; height:20px; flex:none; place-items:center; border-radius:50%; color:#fff; background:#bd584b; font-size:13px; font-weight:800; }
+.login-error strong { display:block; margin-bottom:2px; color:#963d33; font-size:13px; }
+.login-error p { margin:0; }
+.login-error a { color:#963d33; font-weight:750; text-decoration:underline; text-underline-offset:2px; }
+.button-spinner { width:15px; height:15px; border:2px solid #ffffff75; border-top-color:#fff; border-radius:50%; animation:login-spin .65s linear infinite; }
 .submit-button:hover { transform:translateY(-1px); background:#285d3a; }
 .submit-button:active { transform:translateY(0) scale(.99); }
 .submit-button svg { width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
@@ -170,6 +194,8 @@ const updatePassword = () => {
 .login-footer a { color:#49664c; font-weight:650; text-decoration:none; }
 .login-footer a:hover { text-decoration:underline; }
 @keyframes demo-in { from { opacity:0; transform:translateY(-4px); } to { opacity:1; transform:none; } }
+@keyframes login-progress { to { transform:scaleX(1); } }
+@keyframes login-spin { to { transform:rotate(360deg); } }
 @media (max-width:850px) {
   .login-screen { padding-inline:22px; }
   .login-ticket { grid-template-columns:minmax(0,.82fr) minmax(390px,1.18fr); min-height:620px; }
