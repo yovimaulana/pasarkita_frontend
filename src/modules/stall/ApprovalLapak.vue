@@ -17,6 +17,7 @@ const query = ref('')
 const pendingView = ref('card')
 const paymentView = ref('card')
 const showRejected = ref(false)
+const decisionSubmitting = ref(false)
 
 const pending = computed(() => db.pengajuan.filter(application => application.status === 'MENUNGGU'))
 const awaitingPayment = computed(() => db.pengajuan
@@ -76,27 +77,49 @@ const siapkanKonfirmasi = () => {
   if (!Number.isFinite(nominal) || nominal <= 0) return toast('Harga sewa per enam bulan harus lebih dari Rp0.', 'err')
   mode.value = 'konfirmasi-setuju'
 }
-const proses = () => {
+const tutupDialog = () => {
+  if (!decisionSubmitting.value) sel.value = null
+}
+const proses = async () => {
+  if (decisionSubmitting.value) return
   if (!sel.value || sel.value.status !== 'MENUNGGU') return
   const diprosesPada = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })
   if (mode.value === 'konfirmasi-tolak') {
     const catatan = alasan.value.trim()
     if (!catatan) return toast('Alasan penolakan wajib diisi.', 'err')
-    Object.assign(sel.value, { status: 'DITOLAK', alasan: catatan, ditinjauPada: diprosesPada, ditolakPada: diprosesPada, ditolakOleh: user.value?.nama || 'Petugas UPT' })
-    if (sel.value.tipe === 'baru') {
-      const stall = db.lapak.find(item => item.kode === sel.value.kode)
+    const application = sel.value
+    decisionSubmitting.value = true
+    await new Promise(resolve => setTimeout(resolve, 1200))
+    if (application.status !== 'MENUNGGU') {
+      decisionSubmitting.value = false
+      sel.value = null
+      return toast('Pengajuan sudah berubah dan tidak dapat ditolak lagi.', 'err')
+    }
+    Object.assign(application, { status: 'DITOLAK', alasan: catatan, ditinjauPada: diprosesPada, ditolakPada: diprosesPada, ditolakOleh: user.value?.nama || 'Petugas UPT' })
+    if (application.tipe === 'baru') {
+      const stall = db.lapak.find(item => item.kode === application.kode)
       if (stall) stall.claimed = false
     }
     sel.value = null
+    decisionSubmitting.value = false
     toast('Pengajuan ditolak. Alasan tersimpan untuk pemohon.')
     return
   }
   if (mode.value !== 'konfirmasi-setuju') return
   const nominal = Number(harga.value)
   if (!Number.isFinite(nominal) || nominal <= 0) return toast('Harga sewa per enam bulan harus lebih dari Rp0.', 'err')
-  Object.assign(sel.value, { status: 'DISETUJUI', harga: nominal, ditinjauPada: diprosesPada })
-  createInvoiceForApplication(sel.value)
+  const application = sel.value
+  decisionSubmitting.value = true
+  await new Promise(resolve => setTimeout(resolve, 1200))
+  if (application.status !== 'MENUNGGU') {
+    decisionSubmitting.value = false
+    sel.value = null
+    return toast('Pengajuan sudah berubah dan tidak dapat disetujui lagi.', 'err')
+  }
+  Object.assign(application, { status: 'DISETUJUI', harga: nominal, ditinjauPada: diprosesPada })
+  createInvoiceForApplication(application)
   sel.value = null
+  decisionSubmitting.value = false
   toast('Pengajuan disetujui dan tagihan sewa dibuat.')
 }
 </script>
@@ -219,7 +242,7 @@ const proses = () => {
       </div>
     </section>
 
-    <Modal :open="!!sel" :title="detailTitle" @close="sel = null">
+    <Modal :open="!!sel" :title="detailTitle" @close="tutupDialog">
       <div v-if="sel" class="decision-content">
         <div class="decision-type" :class="sel.tipe === 'perpanjang' ? 'renewal-type' : 'new-type'"><i></i>{{ formatType(sel.tipe) }}<span>·</span> {{ sel.kode }}</div>        
          <section class="decision-context" aria-label="Denah posisi lapak">
@@ -274,14 +297,16 @@ const proses = () => {
         <section v-else-if="mode === 'konfirmasi-tolak'" class="decision-confirmation reject-confirmation">
           <div class="confirmation-heading"><span class="confirmation-icon" aria-hidden="true">!</span><div><span>KEPUTUSAN PENOLAKAN</span><h3>Yakin ingin menolak pengajuan ini?</h3><p>Alasan penolakan akan disimpan dan dapat dilihat oleh pemohon.</p></div></div>
           <div class="confirmation-facts"><div><span>PEMOHON</span><strong>{{ sel.pemohon || '—' }}</strong></div><div><span>JENIS PENGAJUAN</span><strong>{{ formatType(sel.tipe) }}</strong></div><div><span>LAPAK</span><strong>{{ sel.kode }}</strong></div><div class="confirmation-reason"><span>ALASAN PENOLAKAN</span><p>{{ alasan.trim() }}</p></div></div>
-          <div class="decision-form-actions"><button class="btn ghost" type="button" @click="mode = 'tolak'">Kembali, ubah alasan</button><button class="reject-submit" type="button" @click="proses">Ya, tolak pengajuan</button></div>
+          <div v-if="decisionSubmitting" class="approval-progress-wrap reject-progress-wrap"><div class="approval-progress" role="status" aria-label="Sedang memproses penolakan"><span></span></div><p>Memproses penolakan pengajuan…</p></div>
+          <div class="decision-form-actions"><button class="btn ghost" type="button" :disabled="decisionSubmitting" @click="mode = 'tolak'">Kembali, ubah alasan</button><button class="reject-submit" type="button" :disabled="decisionSubmitting" :aria-busy="decisionSubmitting" @click="proses"><span>{{ decisionSubmitting ? 'Memproses…' : 'Ya, tolak pengajuan' }}</span><span v-if="decisionSubmitting" class="approval-spinner" aria-hidden="true"></span></button></div>
         </section>
 
         <section v-else-if="mode === 'konfirmasi-setuju'" class="decision-confirmation approve-confirmation">
           <div class="confirmation-heading"><span class="confirmation-icon" aria-hidden="true">✓</span><div><span>KEPUTUSAN PERSETUJUAN</span><h3>Konfirmasi persetujuan lapak</h3><p>Setelah dikonfirmasi, sistem akan menerbitkan tagihan untuk pemohon.</p></div></div>
           <div class="confirmation-facts"><div><span>PEMOHON</span><strong>{{ sel.pemohon || '—' }}</strong></div><div><span>JENIS PENGAJUAN</span><strong>{{ formatType(sel.tipe) }}</strong></div><div><span>KODE LAPAK</span><strong>{{ sel.kode }}</strong></div><div class="confirmation-price"><span>TAGIHAN SEWA / 6 BULAN</span><strong>{{ rupiah(Number(harga) || 0) }}</strong></div></div>
           <p class="confirmation-note"><span aria-hidden="true">i</span>Pastikan tarif dan lapak sudah benar. Tagihan akan masuk ke bagian “Menunggu pembayaran”.</p>
-          <div class="decision-form-actions"><button class="btn ghost" type="button" @click="mode = 'setuju'">Kembali, ubah tarif</button><button class="btn approve-submit" type="button" @click="proses">Ya, setujui dan buat tagihan</button></div>
+          <div v-if="decisionSubmitting" class="approval-progress-wrap"><div class="approval-progress" role="status" aria-label="Sedang menyetujui pengajuan dan membuat tagihan"><span></span></div><p>Memproses persetujuan dan membuat tagihan…</p></div>
+          <div class="decision-form-actions"><button class="btn ghost" type="button" :disabled="decisionSubmitting" @click="mode = 'setuju'">Kembali, ubah tarif</button><button class="btn approve-submit" type="button" :disabled="decisionSubmitting" :aria-busy="decisionSubmitting" @click="proses"><span>{{ decisionSubmitting ? 'Memproses…' : 'Ya, setujui dan buat tagihan' }}</span><span v-if="decisionSubmitting" class="approval-spinner" aria-hidden="true"></span></button></div>
         </section>
       </div>
     </Modal>
@@ -561,9 +586,21 @@ const proses = () => {
 .decision-form .field > small { justify-self: end; color: #98a198; font-size: .66rem; }
 .decision-form-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 17px; }
 .decision-form-actions .btn, .decision-form-actions > button { min-height: 40px; padding: 8px 12px; border-radius: 9px; font-size: .76rem; }
+.decision-form-actions button:disabled { opacity: .7; cursor: wait; }
 .decision-form-actions .btn.ghost { border-color: #e2e7e0; }
 .reject-submit { border: 1px solid #a4675a; background: #a4675a; color: #fff; font-weight: 650; }
+.reject-submit:disabled { opacity: .7; cursor: wait; }
 .approve-submit { background: #496c4d; }
+.approval-progress-wrap { display: grid; gap: 7px; margin-top: 14px; }
+.approval-progress { height: 5px; overflow: hidden; border-radius: 999px; background: #e6eee4; }
+.approval-progress > span { display: block; width: 100%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #496c4d, #8aaa75); transform: scaleX(0); transform-origin: left; animation: approval-submit-progress 1.2s ease-out forwards; }
+.approval-progress-wrap p { color: #527657; font-size: .69rem; font-weight: 650; }
+.reject-progress-wrap .approval-progress { background: #f2e7e4; }
+.reject-progress-wrap .approval-progress > span { background: linear-gradient(90deg, #a4675a, #d18a77); }
+.reject-progress-wrap p { color: #936457; }
+.approval-spinner { display: inline-block; width: 14px; height: 14px; margin-left: 7px; border: 2px solid rgb(255 255 255 / 45%); border-top-color: #fff; border-radius: 50%; vertical-align: middle; animation: approval-submit-spin .65s linear infinite; }
+@keyframes approval-submit-progress { to { transform: scaleX(1); } }
+@keyframes approval-submit-spin { to { transform: rotate(360deg); } }
 .decision-confirmation { padding: 14px; border: 1px solid #e7ece5; border-radius: 11px; background: #fcfdfb; }
 .confirmation-heading { display: flex; align-items: flex-start; gap: 11px; padding-bottom: 14px; border-bottom: 1px solid #e9ede7; }
 .confirmation-icon { display: grid; width: 34px; height: 34px; flex: none; place-items: center; border: 1px solid #dce8da; border-radius: 10px; background: #edf4eb; color: #527557; font-size: .88rem; font-weight: 750; }
