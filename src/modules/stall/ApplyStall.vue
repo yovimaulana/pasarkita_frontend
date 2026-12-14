@@ -15,6 +15,7 @@ const otherItems = ref([])
 const otherItemInput = ref('')
 const sent = ref(false)
 const confirmOpen = ref(false)
+const submitting = ref(false)
 const formError = ref('')
 const selectedType = ref('')
 const minPrice = ref('')
@@ -113,7 +114,13 @@ const requestConfirmation = () => {
   formError.value = ''
   confirmOpen.value = true
 }
-const confirmApplication = () => {
+const closeConfirmation = () => {
+  if (!submitting.value) confirmOpen.value = false
+}
+const confirmApplication = async () => {
+  if (submitting.value) return
+  submitting.value = true
+  await new Promise(resolve => setTimeout(resolve, 1200))
   const application = {
     id: Date.now(), tipe: 'baru', kode: sel.value.kode, nama: nama.value.trim(),
     pemohon: user.value?.nama || 'Pemohon', barang: [...selectedItems.value],
@@ -123,6 +130,7 @@ const confirmApplication = () => {
   sel.value.claimed = true
   sel.value.isMyApplication = true
   sel.value.myApplication = application
+  submitting.value = false
   confirmOpen.value = false
   sent.value = true
 }
@@ -245,7 +253,7 @@ const confirmApplication = () => {
     </div>
   </div>
 
-  <Modal :open="confirmOpen" title="Konfirmasi pengajuan" @close="confirmOpen = false">
+  <Modal :open="confirmOpen" title="Konfirmasi pengajuan" @close="closeConfirmation">
     <section class="confirmation-content">
       <div class="confirmation-intro"><span class="confirmation-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 7h14M7 4h10l1 16H6L7 4Z"></path><path d="M9 10h6m-6 3h6"></path></svg></span><div><h3>Periksa kembali detailnya</h3><p>Pastikan semua informasi sudah sesuai sebelum dikirim.</p></div></div>
       <div class="confirmation-section"><span class="confirmation-label">PEMOHON</span><strong>{{ user?.nama || 'Pemohon' }}</strong></div>
@@ -253,7 +261,9 @@ const confirmApplication = () => {
       <div class="confirmation-section"><div class="confirmation-label-row"><span class="confirmation-label">BARANG DAGANGAN</span><span>{{ selectedItems.length }} jenis</span></div><div class="confirmation-goods"><span v-for="item in selectedItems" :key="item">{{ item }}</span></div></div>
       <div class="confirmation-rent"><div><span>Biaya sewa</span><strong>{{ rupiah(sel?.harga || 0) }}</strong></div><span>untuk 6 bulan</span></div>
       <p class="confirmation-note"><span aria-hidden="true">i</span> Biaya tersebut belum termasuk retribusi bulanan. Pengajuan akan dikirim ke UPT Pasar untuk ditinjau.</p>
-      <div class="confirmation-actions"><button class="btn ghost" type="button" @click="confirmOpen = false">Kembali mengubah</button><button class="btn alt" type="button" @click="confirmApplication">Ya, kirim pengajuan <span aria-hidden="true">→</span></button></div>
+      <div v-if="submitting" class="application-progress" role="status" aria-label="Sedang mengirim pengajuan"><span></span></div>
+      <p v-if="submitting" class="application-progress-label">Mengirim pengajuan lapak ke UPT Pasar…</p>
+      <div class="confirmation-actions"><button class="btn ghost" type="button" :disabled="submitting" @click="closeConfirmation">Kembali mengubah</button><button class="btn alt" type="button" :disabled="submitting" :aria-busy="submitting" @click="confirmApplication"><span>{{ submitting ? 'Mengirim…' : 'Ya, kirim pengajuan' }}</span><span v-if="submitting" class="application-spinner" aria-hidden="true"></span><span v-else aria-hidden="true">→</span></button></div>
     </section>
   </Modal>
 </template>
@@ -416,6 +426,13 @@ const confirmApplication = () => {
 .confirmation-note > span { display: grid; width: 16px; height: 16px; flex: none; place-items: center; border: 1px solid #ccd8c9; border-radius: 50%; color: var(--daun-dark); font-size: .65rem; font-weight: 700; }
 .confirmation-actions { display: flex; justify-content: flex-end; gap: 8px; padding-top: 3px; }
 .confirmation-actions .btn { min-height: 39px; padding: 8px 11px; font-size: .74rem; }
+.confirmation-actions .btn:disabled { opacity: .7; cursor: wait; }
+.application-progress { height: 5px; overflow: hidden; border-radius: 999px; background: #e6ece4; }
+.application-progress > span { display: block; width: 100%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #39744f, #8aaa75); transform: scaleX(0); transform-origin: left; animation: application-submit-progress 1.2s ease-out forwards; }
+.application-progress-label { margin-top: -9px; color: var(--daun-dark); font-size: .7rem; font-weight: 650; }
+.application-spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid rgb(255 255 255 / 45%); border-top-color: #fff; border-radius: 50%; vertical-align: middle; animation: application-submit-spin .65s linear infinite; }
+@keyframes application-submit-progress { to { transform: scaleX(1); } }
+@keyframes application-submit-spin { to { transform: rotate(360deg); } }
 @media (hover: hover) and (pointer: fine) {
   .reset-filter:hover, .add-item-button:not(:disabled):hover { background: var(--daun-soft); }
   .goods-chip:not(.selected):hover { border-color: #b6cbb3; background: #f7faf6; color: var(--daun-dark); }
