@@ -14,6 +14,7 @@ const customInput = ref('')
 const formError = ref('')
 const submitted = ref(false)
 const confirmationOpen = ref(false)
+const submitting = ref(false)
 const commodityQuery = ref('')
 const normalizedName = name => (name || '').replace(/\s*\([^)]*\)$/, '').trim().toLocaleLowerCase('id')
 const toDateKey = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
@@ -106,11 +107,17 @@ const submitRenewal = () => {
   }
   confirmationOpen.value = true
 }
-const confirmRenewal = () => {
+const closeConfirmation = () => {
+  if (!submitting.value) confirmationOpen.value = false
+}
+const confirmRenewal = async () => {
+  if (submitting.value) return
   if (!selectedStall.value || renewalInProgress.value) {
     confirmationOpen.value = false
     return
   }
+  submitting.value = true
+  await new Promise(resolve => setTimeout(resolve, 1200))
   db.pengajuan.push({
     id: Date.now(), tipe: 'perpanjang', kode: selectedStall.value.kode,
     nama: selectedStall.value.nama, pemohon: user.value?.nama || 'Pemohon',
@@ -122,6 +129,7 @@ const confirmRenewal = () => {
   if (selectedMasterStall.value) selectedMasterStall.value.barang = [...allItems.value]
   submitted.value = true
   formError.value = ''
+  submitting.value = false
   confirmationOpen.value = false
 }
 </script>
@@ -221,7 +229,7 @@ const confirmRenewal = () => {
       </aside>
     </div>
     <p class="renewal-footnote"><span aria-hidden="true">i</span> Perpanjangan dapat diajukan sebelum atau sesudah masa sewa berakhir. Tanggal pengajuan akan disesuaikan secara otomatis.</p>
-    <Modal :open="confirmationOpen" title="Konfirmasi perpanjangan" @close="confirmationOpen = false">
+    <Modal :open="confirmationOpen" title="Konfirmasi perpanjangan" @close="closeConfirmation">
       <div v-if="selectedStall" class="renewal-confirmation">
         <p>Periksa kembali data sebelum mengirim pengajuan perpanjangan ke UPT Pasar.</p>
         <dl class="confirmation-details">
@@ -232,7 +240,9 @@ const confirmRenewal = () => {
           <div class="confirmation-goods"><dt>Barang dagangan</dt><dd>{{ allItems.join(', ') }}</dd></div>
         </dl>
         <p class="confirmation-note"><span aria-hidden="true">i</span> Setelah dikirim, pengajuan tidak dapat diajukan ulang selama masih dalam proses verifikasi.</p>
-        <div class="confirmation-actions"><button type="button" class="btn ghost" @click="confirmationOpen = false">Periksa lagi</button><button type="button" class="btn alt" @click="confirmRenewal">Ya, ajukan perpanjangan</button></div>
+        <div v-if="submitting" class="renewal-progress" role="status" aria-label="Sedang mengirim pengajuan perpanjangan"><span></span></div>
+        <p v-if="submitting" class="renewal-progress-label">Mengirim pengajuan perpanjangan ke UPT Pasar…</p>
+        <div class="confirmation-actions"><button type="button" class="btn ghost" :disabled="submitting" @click="closeConfirmation">Periksa lagi</button><button type="button" class="btn alt" :disabled="submitting" :aria-busy="submitting" @click="confirmRenewal"><span>{{ submitting ? 'Mengirim…' : 'Ya, ajukan perpanjangan' }}</span><span v-if="submitting" class="renewal-spinner" aria-hidden="true"></span><span v-else aria-hidden="true">→</span></button></div>
       </div>
     </Modal>
   </div>
@@ -368,6 +378,13 @@ const confirmRenewal = () => {
 .confirmation-note > span { font-weight: 800; }
 .confirmation-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .confirmation-actions .btn { min-height: 39px; padding: 8px 12px; font-size: .72rem; }
+.confirmation-actions .btn:disabled { opacity: .7; cursor: wait; }
+.renewal-progress { height: 5px; overflow: hidden; border-radius: 999px; background: #e6ece4; }
+.renewal-progress > span { display: block; width: 100%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #39744f, #8aaa75); transform: scaleX(0); transform-origin: left; animation: renewal-submit-progress 1.2s ease-out forwards; }
+.renewal-progress-label { margin-top: -9px; color: var(--daun-dark); font-size: .7rem !important; font-weight: 650; }
+.renewal-spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid rgb(255 255 255 / 45%); border-top-color: #fff; border-radius: 50%; vertical-align: middle; animation: renewal-submit-spin .65s linear infinite; }
+@keyframes renewal-submit-progress { to { transform: scaleX(1); } }
+@keyframes renewal-submit-spin { to { transform: rotate(360deg); } }
 .form-note { display: flex; align-items: flex-start; gap: 6px; margin-top: -6px; color: #889388; font-size: .66rem; }
 .form-note > span { display: grid; width: 14px; height: 14px; flex: none; place-items: center; border: 1px solid #d3ddd0; border-radius: 50%; color: #738373; font-size: .55rem; font-weight: 700; }
 .renewal-empty-state { display: flex; min-height: 390px; flex-direction: column; align-items: flex-start; justify-content: center; padding: 5px; }
