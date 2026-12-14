@@ -20,6 +20,8 @@ const progressPhoto = ref('')
 const progressPhotoName = ref('')
 const progressPhotoError = ref('')
 const fileInput = ref(null)
+const isSavingProgress = ref(false)
+const isSavingUrgency = ref(false)
 
 const statusTabs = [
   { key: 'KLASTER', title: 'Perlu verifikasi', subtitle: 'Putuskan apakah laporan digabung atau dipisah.' },
@@ -112,7 +114,12 @@ const openEditor = nextMode => {
   progressPhotoName.value = ''
   progressPhotoError.value = ''
 }
-const closeModal = () => { selected.value = null; selectedMerged.value = null; mode.value = 'detail' }
+const closeModal = () => {
+  if (isSavingProgress.value || isSavingUrgency.value) return
+  selected.value = null
+  selectedMerged.value = null
+  mode.value = 'detail'
+}
 const handlePhoto = event => {
   const file = event.target.files?.[0]
   progressPhotoError.value = ''
@@ -138,33 +145,49 @@ const removePhoto = () => {
   progressPhotoError.value = ''
   if (fileInput.value) fileInput.value.value = ''
 }
-const saveEditor = () => {
+const saveEditor = async () => {
+  if (isSavingProgress.value || isSavingUrgency.value) return
   if (!selected.value) return
   const ticket = selected.value
-  const today = new Date()
-  const stamp = today.toISOString()
   if (mode.value === 'urgency') {
     const reason = urgencyReason.value.trim()
     if (!reason) return toast('Alasan perubahan urgensi wajib diisi.', 'err')
     if (urgency.value === ticket.urgSistem) return toast('Pilih tingkat urgensi yang berbeda untuk menyimpan perubahan.', 'err')
+    const nextUrgency = urgency.value
+    isSavingUrgency.value = true
+    await new Promise(resolve => setTimeout(resolve, 1100))
+    if (!db.tiket.includes(ticket) || ['KLASTER', 'SELESAI', 'DIGABUNG'].includes(ticket.status)) {
+      isSavingUrgency.value = false
+      return toast('Urgensi tidak dapat diperbarui karena status laporan sudah berubah.', 'err')
+    }
+    const stamp = new Date().toISOString()
     if (!Array.isArray(ticket.riwayatUrgensi)) ticket.riwayatUrgensi = []
-    ticket.riwayatUrgensi.push({ id: Date.now(), dari: ticket.urgSistem || 'Sedang', ke: urgency.value, alasan: reason, oleh: user.value?.nama || 'Petugas UPT', tgl: stamp })
+    ticket.riwayatUrgensi.push({ id: Date.now(), dari: ticket.urgSistem || 'Sedang', ke: nextUrgency, alasan: reason, oleh: user.value?.nama || 'Petugas UPT', tgl: stamp })
     ticket.urgAwalSistem ??= ticket.urgSistem || 'Sedang'
-    ticket.urgSistem = urgency.value
+    ticket.urgSistem = nextUrgency
     ticket.alasanUrg = reason
     ticket.urgensiDiubahOleh = user.value?.nama || 'Petugas UPT'
     ticket.urgensiDiubahPada = stamp
     mode.value = 'detail'
-    toast(`Urgensi laporan diperbarui menjadi ${urgency.value}.`)
+    isSavingUrgency.value = false
+    toast(`Urgensi laporan diperbarui menjadi ${nextUrgency}.`)
     return
   }
   const description = progressDescription.value.trim()
   if (!progressDate.value) return toast('Tanggal perbaikan wajib diisi.', 'err')
   if (!description) return toast('Deskripsi perbaikan wajib diisi.', 'err')
+  isSavingProgress.value = true
+  await new Promise(resolve => setTimeout(resolve, 1100))
+  if (!db.tiket.includes(ticket) || ['KLASTER', 'SELESAI', 'DIGABUNG'].includes(ticket.status)) {
+    isSavingProgress.value = false
+    return toast('Progres tidak dapat disimpan karena status laporan sudah berubah.', 'err')
+  }
+  const stamp = new Date().toISOString()
   if (!Array.isArray(ticket.progres)) ticket.progres = []
   ticket.progres.push({ id: Date.now(), t: formatLocalDate(progressDate.value), tanggalPerbaikan: progressDate.value, dibuatPada: stamp, oleh: user.value?.nama || 'Petugas UPT', txt: description, foto: progressPhoto.value || '', namaFoto: progressPhotoName.value || '', komentar: [] })
   if (ticket.status === 'BARU') ticket.status = 'PROSES'
   mode.value = 'detail'
+  isSavingProgress.value = false
   toast('Progres perbaikan berhasil dicatat.')
 }
 const completeTicket = ticket => {
@@ -285,17 +308,19 @@ const completeTicket = ticket => {
 
       <form v-else-if="mode === 'urgency'" class="editor-form" @submit.prevent="saveEditor">
         <div class="editor-ticket-ref"><span>{{ selected.kat }} · {{ selected.lok }}</span><strong>{{ selected.judul }}</strong><small>Urgensi pelapor: <b :class="urgencyTone(selected.urgUser)">{{ selected.urgUser || 'Sedang' }}</b></small></div>
-        <label class="editor-field"><span>Urgensi sistem <b>*</b></span><select v-model="urgency"><option>Rendah</option><option>Sedang</option><option>Tinggi</option></select><small>Perubahan ini akan memindahkan laporan ke kelompok urgensi yang sesuai.</small></label>
-        <label class="editor-field"><span>Alasan perubahan <b>*</b></span><textarea v-model="urgencyReason" rows="4" maxlength="500" placeholder="Jelaskan pertimbangan perubahan urgensi berdasarkan kondisi dan dampaknya…" required></textarea><small class="character-count">{{ urgencyReason.length }}/500 karakter</small></label>
-        <div class="editor-actions"><button class="secondary-button" type="button" @click="mode = 'detail'">Batal</button><button class="save-button" type="submit">Simpan urgensi</button></div>
+        <label class="editor-field"><span>Urgensi sistem <b>*</b></span><select v-model="urgency" :disabled="isSavingUrgency"><option>Rendah</option><option>Sedang</option><option>Tinggi</option></select><small>Perubahan ini akan memindahkan laporan ke kelompok urgensi yang sesuai.</small></label>
+        <label class="editor-field"><span>Alasan perubahan <b>*</b></span><textarea v-model="urgencyReason" :disabled="isSavingUrgency" rows="4" maxlength="500" placeholder="Jelaskan pertimbangan perubahan urgensi berdasarkan kondisi dan dampaknya…" required></textarea><small class="character-count">{{ urgencyReason.length }}/500 karakter</small></label>
+        <div v-if="isSavingUrgency" class="progress-save-wrap"><div class="progress-save-bar" role="status" aria-label="Sedang menyimpan perubahan urgensi"><span></span></div><p>Menyimpan perubahan urgensi…</p></div>
+        <div class="editor-actions"><button class="secondary-button" type="button" :disabled="isSavingUrgency" @click="mode = 'detail'">Batal</button><button class="save-button" type="submit" :disabled="isSavingUrgency" :aria-busy="isSavingUrgency"><span>{{ isSavingUrgency ? 'Menyimpan…' : 'Simpan urgensi' }}</span><span v-if="isSavingUrgency" class="progress-save-spinner" aria-hidden="true"></span></button></div>
       </form>
 
       <form v-else class="editor-form" @submit.prevent="saveEditor">
         <div class="editor-ticket-ref"><span>{{ selected.kat }} · {{ selected.lok }}</span><strong>{{ selected.judul }}</strong></div>
-        <label class="editor-field"><span>Tanggal perbaikan <b>*</b></span><input v-model="progressDate" class="date-input" type="date" required><small>Pilih tanggal tindakan perbaikan dilakukan.</small></label>
-        <label class="editor-field"><span>Deskripsi perbaikan <b>*</b></span><textarea v-model="progressDescription" rows="4" maxlength="1000" placeholder="Ceritakan tindakan yang sudah dilakukan dan hasilnya…" required></textarea><small class="character-count">{{ progressDescription.length }}/1000 karakter</small></label>
-        <div class="editor-field"><span>Foto / bukti perbaikan <small>(opsional)</small></span><input ref="fileInput" class="proof-input" type="file" accept="image/*" aria-label="Pilih foto bukti perbaikan" @change="handlePhoto"><small>JPG, PNG, WEBP, atau format gambar lain · Maksimal 8 MB.</small><span v-if="progressPhotoError" class="photo-error" role="alert">{{ progressPhotoError }}</span><div v-if="progressPhoto" class="proof-preview"><img :src="progressPhoto" alt="Pratinjau bukti perbaikan"><div><strong>{{ progressPhotoName }}</strong><small>Bukti siap ditambahkan</small></div><button type="button" aria-label="Hapus foto bukti" @click="removePhoto">×</button></div></div>
-        <div class="editor-actions"><button class="secondary-button" type="button" @click="mode = 'detail'">Batal</button><button class="save-button" type="submit">Simpan progres</button></div>
+        <label class="editor-field"><span>Tanggal perbaikan <b>*</b></span><input v-model="progressDate" class="date-input" type="date" :disabled="isSavingProgress" required><small>Pilih tanggal tindakan perbaikan dilakukan.</small></label>
+        <label class="editor-field"><span>Deskripsi perbaikan <b>*</b></span><textarea v-model="progressDescription" :disabled="isSavingProgress" rows="4" maxlength="1000" placeholder="Ceritakan tindakan yang sudah dilakukan dan hasilnya…" required></textarea><small class="character-count">{{ progressDescription.length }}/1000 karakter</small></label>
+        <div class="editor-field"><span>Foto / bukti perbaikan <small>(opsional)</small></span><input ref="fileInput" class="proof-input" type="file" accept="image/*" aria-label="Pilih foto bukti perbaikan" :disabled="isSavingProgress" @change="handlePhoto"><small>JPG, PNG, WEBP, atau format gambar lain · Maksimal 8 MB.</small><span v-if="progressPhotoError" class="photo-error" role="alert">{{ progressPhotoError }}</span><div v-if="progressPhoto" class="proof-preview"><img :src="progressPhoto" alt="Pratinjau bukti perbaikan"><div><strong>{{ progressPhotoName }}</strong><small>Bukti siap ditambahkan</small></div><button type="button" aria-label="Hapus foto bukti" :disabled="isSavingProgress" @click="removePhoto">×</button></div></div>
+        <div v-if="isSavingProgress" class="progress-save-wrap"><div class="progress-save-bar" role="status" aria-label="Sedang menyimpan progres perbaikan"><span></span></div><p>Menyimpan catatan progres perbaikan…</p></div>
+        <div class="editor-actions"><button class="secondary-button" type="button" :disabled="isSavingProgress" @click="mode = 'detail'">Batal</button><button class="save-button" type="submit" :disabled="isSavingProgress" :aria-busy="isSavingProgress"><span>{{ isSavingProgress ? 'Menyimpan…' : 'Simpan progres' }}</span><span v-if="isSavingProgress" class="progress-save-spinner" aria-hidden="true"></span></button></div>
       </form>
     </article>
   </Modal>
@@ -565,6 +590,14 @@ const completeTicket = ticket => {
 .editor-actions { display: flex; justify-content: flex-end; gap: 8px; padding-top: 4px; }
 .secondary-button, .save-button { min-height: 38px; padding: 7px 12px; border: 1px solid #e0e6de; border-radius: 8px; background: #fff; color: #5f705f; font-size: .72rem; font-weight: 650; }
 .save-button { border-color: #496c4d; background: #496c4d; color: #fff; }
+.editor-actions button:disabled,.proof-preview button:disabled { opacity: .7; cursor: wait; }
+.progress-save-wrap { display: grid; gap: 7px; }
+.progress-save-bar { height: 5px; overflow: hidden; border-radius: 999px; background: #e6eee4; }
+.progress-save-bar > span { display: block; width: 100%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #496c4d, #8aaa75); transform: scaleX(0); transform-origin: left; animation: progress-save-fill 1.1s ease-out forwards; }
+.progress-save-wrap p { color: #527657; font-size: .68rem; font-weight: 650; }
+.progress-save-spinner { display: inline-block; width: 13px; height: 13px; margin-left: 6px; border: 2px solid rgb(255 255 255 / 45%); border-top-color: #fff; border-radius: 50%; vertical-align: middle; animation: progress-save-spin .65s linear infinite; }
+@keyframes progress-save-fill { to { transform: scaleX(1); } }
+@keyframes progress-save-spin { to { transform: rotate(360deg); } }
 .secondary-button:hover { background: #f7faf6; }.save-button:hover { background: #3e5f42; }
 @media (max-width: 1000px) {
   .ticket-overview { grid-template-columns: 1fr 1fr 1fr 1fr; }
