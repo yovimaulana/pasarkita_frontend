@@ -10,7 +10,12 @@ const draft = ref(null)
 const search = ref('')
 const filter = ref('Semua')
 const previewMode = ref(false)
+const isSaving = ref(false)
+const isLowering = ref(false)
+const isPublishing = ref(false)
+const isDeleting = ref(false)
 const publishTarget = ref(null)
+const lowerTarget = ref(null)
 const deleteTarget = ref(null)
 const publishRange = ref({ selaluTampil: false, mulai: '', berakhir: '' })
 const categories = ['Operasional', 'Retribusi', 'Perbaikan', 'Kegiatan', 'Umum']
@@ -41,6 +46,7 @@ const editAnnouncement = item => {
   }
 }
 const closeEditor = () => {
+  if (isSaving.value) return
   draft.value = null
   previewMode.value = false
 }
@@ -94,32 +100,47 @@ const insertImage = event => {
   }
   reader.readAsDataURL(file)
 }
-const saveAnnouncement = () => {
-  if (!draft.value) return
+const saveAnnouncement = async () => {
+  if (!draft.value || isSaving.value) return
+  const targetDraft = draft.value
   syncContent()
-  const safeContent = sanitizeAnnouncementHtml(draft.value.isi)
+  const safeContent = sanitizeAnnouncementHtml(targetDraft.isi)
   const hasImage = /<img\b/i.test(safeContent)
   const hasText = safeContent.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').trim().length > 0
-  if (!draft.value.judul.trim()) return toast('Judul pengumuman wajib diisi.', 'err')
+  if (!targetDraft.judul.trim()) return toast('Judul pengumuman wajib diisi.', 'err')
   if (!hasText && !hasImage) return toast('Isi pengumuman wajib diisi.', 'err')
-  if (!draft.value.selaluTampil && !draft.value.tanggalMulai) return toast('Tanggal mulai berlaku wajib diisi.', 'err')
-  if (!draft.value.selaluTampil && draft.value.tanggalBerakhir && draft.value.tanggalBerakhir < draft.value.tanggalMulai) return toast('Tanggal berakhir tidak boleh sebelum tanggal mulai.', 'err')
+  if (!targetDraft.selaluTampil && !targetDraft.tanggalMulai) return toast('Tanggal mulai berlaku wajib diisi.', 'err')
+  if (!targetDraft.selaluTampil && targetDraft.tanggalBerakhir && targetDraft.tanggalBerakhir < targetDraft.tanggalMulai) return toast('Tanggal berakhir tidak boleh sebelum tanggal mulai.', 'err')
   const data = {
-    ...draft.value,
-    judul: draft.value.judul.trim(),
+    ...targetDraft,
+    judul: targetDraft.judul.trim(),
     isi: safeContent,
-    tanggalMulai: draft.value.selaluTampil ? '' : draft.value.tanggalMulai,
-    tanggalBerakhir: draft.value.selaluTampil ? '' : draft.value.tanggalBerakhir
+    tanggalMulai: targetDraft.selaluTampil ? '' : targetDraft.tanggalMulai,
+    tanggalBerakhir: targetDraft.selaluTampil ? '' : targetDraft.tanggalBerakhir
   }
-  if (data.id) Object.assign(db.pengumuman.find(item => item.id === data.id), data)
+  isSaving.value = true
+  await new Promise(resolve => setTimeout(resolve, 1100))
+  if (draft.value !== targetDraft) {
+    isSaving.value = false
+    return
+  }
+  if (data.id) {
+    const existing = db.pengumuman.find(item => item.id === data.id)
+    if (!existing) {
+      isSaving.value = false
+      return toast('Pengumuman tidak ditemukan. Silakan buka kembali lalu coba lagi.', 'err')
+    }
+    Object.assign(existing, data)
+  }
   else db.pengumuman.unshift({ ...data, id: Date.now(), tgl: new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) })
+  isSaving.value = false
   closeEditor()
   toast('Pengumuman tersimpan.')
 }
 const togglePublish = item => {
   if (item.aktif) {
-    item.aktif = false
-    return toast('Pengumuman diturunkan.')
+    lowerTarget.value = item
+    return
   }
   publishTarget.value = item
   publishRange.value = {
@@ -128,27 +149,49 @@ const togglePublish = item => {
     berakhir: item.tanggalBerakhir || ''
   }
 }
-const confirmPublish = () => {
-  if (!publishTarget.value) return
+const confirmLower = async () => {
+  if (!lowerTarget.value || isLowering.value) return
+  const target = lowerTarget.value
+  isLowering.value = true
+  await new Promise(resolve => setTimeout(resolve, 1100))
+  target.aktif = false
+  isLowering.value = false
+  lowerTarget.value = null
+  toast('Pengumuman diturunkan.')
+}
+const confirmPublish = async () => {
+  if (!publishTarget.value || isPublishing.value) return
   if (!publishRange.value.selaluTampil && !publishRange.value.mulai) return toast('Tanggal mulai berlaku wajib diisi.', 'err')
   if (!publishRange.value.selaluTampil && publishRange.value.berakhir && publishRange.value.berakhir < publishRange.value.mulai) return toast('Tanggal berakhir tidak boleh sebelum tanggal mulai.', 'err')
-  publishTarget.value.selaluTampil = publishRange.value.selaluTampil
-  publishTarget.value.tanggalMulai = publishRange.value.selaluTampil ? '' : publishRange.value.mulai
-  publishTarget.value.tanggalBerakhir = publishRange.value.selaluTampil ? '' : publishRange.value.berakhir
-  publishTarget.value.aktif = true
-  toast(`Pengumuman ditayangkan: ${effectiveLabel(publishTarget.value)}.`)
+  const target = publishTarget.value
+  const range = { ...publishRange.value }
+  isPublishing.value = true
+  await new Promise(resolve => setTimeout(resolve, 1100))
+  target.selaluTampil = range.selaluTampil
+  target.tanggalMulai = range.selaluTampil ? '' : range.mulai
+  target.tanggalBerakhir = range.selaluTampil ? '' : range.berakhir
+  target.aktif = true
+  isPublishing.value = false
+  toast(`Pengumuman ditayangkan: ${effectiveLabel(target)}.`)
   publishTarget.value = null
   publishRange.value = { selaluTampil: false, mulai: '', berakhir: '' }
 }
 const requestDelete = item => {
   deleteTarget.value = item
 }
-const confirmDelete = () => {
-  if (!deleteTarget.value) return
-  const index = db.pengumuman.findIndex(item => item.id === deleteTarget.value.id)
-  if (index === -1) return toast('Pengumuman tidak ditemukan.', 'err')
+const confirmDelete = async () => {
+  if (!deleteTarget.value || isDeleting.value) return
+  const target = deleteTarget.value
+  isDeleting.value = true
+  await new Promise(resolve => setTimeout(resolve, 1100))
+  const index = db.pengumuman.findIndex(item => item.id === target.id)
+  if (index === -1) {
+    isDeleting.value = false
+    return toast('Pengumuman tidak ditemukan.', 'err')
+  }
   db.pengumuman.splice(index, 1)
-  const deletedTitle = deleteTarget.value.judul
+  const deletedTitle = target.judul
+  isDeleting.value = false
   deleteTarget.value = null
   toast(`Pengumuman "${deletedTitle}" berhasil dihapus.`)
 }
@@ -203,9 +246,9 @@ const confirmDelete = () => {
       <section class="editor-dialog" role="dialog" aria-modal="true" aria-labelledby="editor-title">
         <header class="editor-header">
           <div><p class="eyebrow"><span class="eyebrow-dot"></span> EDITOR PENGUMUMAN</p><h2 id="editor-title">{{ draft.id ? 'Ubah pengumuman' : 'Buat pengumuman' }}</h2></div>
-          <button class="close-button" type="button" aria-label="Tutup editor" @click="closeEditor">×</button>
+          <button class="close-button" type="button" aria-label="Tutup editor" :disabled="isSaving" @click="closeEditor">×</button>
         </header>
-        <div class="editor-body">
+        <div class="editor-body" :inert="isSaving">
           <div class="editor-fields">
             <label class="form-field"><span>Judul pengumuman</span><input v-model="draft.judul" maxlength="120" placeholder="Contoh: Jadwal perbaikan saluran Blok B"></label>
             <label class="form-field"><span>Kategori</span><select v-model="draft.tag"><option v-for="category in categories" :key="category">{{ category }}</option></select></label>
@@ -236,36 +279,53 @@ const confirmDelete = () => {
           </template>
           <div v-else class="preview-paper"><div v-if="sanitizedDraft" class="rich-preview" v-html="sanitizedDraft"></div><p v-else class="preview-empty">Pratinjau isi pengumuman akan tampil di sini.</p></div>
         </div>
-        <footer class="editor-footer"><span>Pastikan informasi sudah benar sebelum ditayangkan.</span><div><button class="cancel-button" type="button" @click="closeEditor">Batal</button><button class="save-button" type="button" @click="saveAnnouncement">Simpan pengumuman <span>→</span></button></div></footer>
+        <div v-if="isSaving" class="editor-save-status"><div class="editor-save-progress" role="status" aria-label="Sedang menyimpan pengumuman"><span></span></div><p>Menyimpan pengumuman…</p></div>
+        <footer class="editor-footer"><span>Pastikan informasi sudah benar sebelum ditayangkan.</span><div><button class="cancel-button" type="button" :disabled="isSaving" @click="closeEditor">Batal</button><button class="save-button" type="button" :disabled="isSaving" :aria-busy="isSaving" @click="saveAnnouncement"><span>{{ isSaving ? 'Menyimpan…' : 'Simpan pengumuman' }}</span><span v-if="isSaving" class="announcement-save-spinner" aria-hidden="true"></span><span v-else>→</span></button></div></footer>
       </section>
     </div>
   </Teleport>
   <Teleport to="body">
-    <div v-if="publishTarget" class="publish-backdrop" @click.self="publishTarget = null">
+    <div v-if="lowerTarget" class="publish-backdrop" @click.self="!isLowering && (lowerTarget = null)">
+      <section class="publish-dialog" role="dialog" aria-modal="true" aria-labelledby="lower-title">
+        <p class="eyebrow"><span class="eyebrow-dot"></span> KONFIRMASI PENURUNAN</p>
+        <h2 id="lower-title">Turunkan pengumuman?</h2>
+        <p class="publish-copy">Pengumuman ini tidak akan terlihat lagi oleh pedagang dan pengunjung.</p>
+        <div class="publish-preview"><span>Pengumuman yang akan diturunkan</span><strong>{{ lowerTarget.judul }}</strong></div>
+        <div v-if="isLowering" class="editor-save-status"><div class="editor-save-progress" role="status" aria-label="Sedang menurunkan pengumuman"><span></span></div><p>Menurunkan pengumuman…</p></div>
+        <footer class="publish-actions"><button type="button" class="cancel-button" :disabled="isLowering" @click="lowerTarget = null">Batal</button><button type="button" class="save-button" :disabled="isLowering" :aria-busy="isLowering" @click="confirmLower"><span>{{ isLowering ? 'Memproses…' : 'Ya, turunkan' }}</span><span v-if="isLowering" class="announcement-save-spinner" aria-hidden="true"></span><span v-else>→</span></button></footer>
+      </section>
+    </div>
+  </Teleport>
+  <Teleport to="body">
+    <div v-if="publishTarget" class="publish-backdrop" @click.self="!isPublishing && (publishTarget = null)">
       <section class="publish-dialog" role="dialog" aria-modal="true" aria-labelledby="publish-title">
         <p class="eyebrow"><span class="eyebrow-dot"></span> KONFIRMASI PENAYANGAN</p>
         <h2 id="publish-title">Tayangkan pengumuman?</h2>
         <p class="publish-copy">Pengumuman ini akan terlihat oleh pedagang dan pengunjung sesuai rentang tanggal yang dipilih.</p>
+        <div :inert="isPublishing">
         <label class="form-field checkbox-field"><span><input v-model="publishRange.selaluTampil" type="checkbox"> Selalu tampil</span><small>Pengumuman tidak memiliki tanggal kadaluarsa.</small></label>
         <div v-if="!publishRange.selaluTampil" class="date-range-fields publish-range-fields">
           <label class="form-field"><span>Mulai berlaku</span><input v-model="publishRange.mulai" type="date" required></label>
           <label class="form-field"><span>Berakhir berlaku <em>(opsional)</em></span><input v-model="publishRange.berakhir" type="date" :min="publishRange.mulai"></label>
         </div>
         <div class="publish-preview"><span>{{ publishTarget.judul }}</span><strong>{{ publishRange.selaluTampil ? 'Selalu tampil' : `${formatEffectiveDate(publishRange.mulai)}${publishRange.berakhir ? ` – ${formatEffectiveDate(publishRange.berakhir)}` : ' – tanpa tanggal berakhir'}` }}</strong></div>
-        <footer class="publish-actions"><button type="button" class="cancel-button" @click="publishTarget = null">Batal</button><button type="button" class="save-button" @click="confirmPublish">Tayangkan pengumuman <span>→</span></button></footer>
+        </div>
+        <div v-if="isPublishing" class="editor-save-status"><div class="editor-save-progress" role="status" aria-label="Sedang menayangkan pengumuman"><span></span></div><p>Menayangkan pengumuman…</p></div>
+        <footer class="publish-actions"><button type="button" class="cancel-button" :disabled="isPublishing" @click="publishTarget = null">Batal</button><button type="button" class="save-button" :disabled="isPublishing" :aria-busy="isPublishing" @click="confirmPublish"><span>{{ isPublishing ? 'Memproses…' : 'Ya, tayangkan' }}</span><span v-if="isPublishing" class="announcement-save-spinner" aria-hidden="true"></span><span v-else>→</span></button></footer>
       </section>
     </div>
   </Teleport>
   <Teleport to="body">
-    <div v-if="deleteTarget" class="publish-backdrop" @click.self="deleteTarget = null">
+    <div v-if="deleteTarget" class="publish-backdrop" @click.self="!isDeleting && (deleteTarget = null)">
       <section class="publish-dialog delete-dialog" role="dialog" aria-modal="true" aria-labelledby="delete-title">
         <p class="eyebrow"><span class="eyebrow-dot"></span> KONFIRMASI PENGHAPUSAN</p>
         <h2 id="delete-title">Hapus pengumuman?</h2>
         <p class="publish-copy">Pengumuman ini akan dihapus permanen dan tidak dapat dipulihkan.</p>
-        <div class="publish-preview"><span>Pengumuman yang akan dihapus</span><strong>{{ deleteTarget.judul }}</strong></div>
+        <div class="publish-preview" :inert="isDeleting"><span>Pengumuman yang akan dihapus</span><strong>{{ deleteTarget.judul }}</strong></div>
+        <div v-if="isDeleting" class="editor-save-status"><div class="editor-save-progress" role="status" aria-label="Sedang menghapus pengumuman"><span></span></div><p>Menghapus pengumuman…</p></div>
         <footer class="publish-actions">
-          <button type="button" class="cancel-button" @click="deleteTarget = null">Batal</button>
-          <button type="button" class="delete-button" @click="confirmDelete">Hapus pengumuman</button>
+          <button type="button" class="cancel-button" :disabled="isDeleting" @click="deleteTarget = null">Batal</button>
+          <button type="button" class="delete-button" :disabled="isDeleting" :aria-busy="isDeleting" @click="confirmDelete"><span>{{ isDeleting ? 'Menghapus…' : 'Hapus pengumuman' }}</span><span v-if="isDeleting" class="announcement-save-spinner" aria-hidden="true"></span></button>
         </footer>
       </section>
     </div>
@@ -347,9 +407,19 @@ const confirmDelete = () => {
 .editor-footer { display:flex; justify-content:space-between; align-items:center; gap:14px; border-top:1px solid #e8ede8; padding:15px 26px; }
 .editor-footer > span { color:#879287; font-size:11px; }
 .editor-footer > div { display:flex; gap:9px; }
+.editor-save-status { display:grid; gap:6px; padding:0 26px 11px; }
+.editor-save-progress { height:5px; overflow:hidden; border-radius:999px; background:#e6eee4; }
+.editor-save-progress > span { display:block; width:100%; height:100%; border-radius:inherit; background:linear-gradient(90deg,#426d4c,#8aaa75); transform:scaleX(0); transform-origin:left; animation:announcement-save-progress 1.1s ease-out forwards; }
+.editor-save-status p { color:#527657; font-size:11px; font-weight:650; }
+.editor-footer button:disabled,.close-button:disabled { opacity:.7; cursor:wait; }
+.announcement-save-spinner { width:13px; height:13px; margin-left:7px !important; border:2px solid rgb(255 255 255 / 45%); border-top-color:#fff; border-radius:50%; vertical-align:middle; animation:announcement-save-spin .65s linear infinite; }
+@keyframes announcement-save-progress { to { transform:scaleX(1); } }
+@keyframes announcement-save-spin { to { transform:rotate(360deg); } }
 .cancel-button { border:1px solid #dfe7df; border-radius:7px; padding:10px 15px; color:#536357; background:white; font-family:inherit; font-size:13px; font-weight:650; cursor:pointer; }
 .save-button { border-radius:7px; padding:10px 14px; font-size:13px; }
 .save-button span { margin-left:4px; font-size:17px; }
+.editor-footer .save-button > span:first-child { margin-left:0; font-size:13px; }
+.editor-footer .save-button > .announcement-save-spinner { font-size:0; }
 .visually-hidden { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; }
 .content-excerpt :deep(p) { margin:0; }
 .content-excerpt :deep(img) { display:none; }
@@ -359,6 +429,12 @@ const confirmDelete = () => {
 .rich-preview :deep(ul),.rich-preview :deep(ol) { padding-left:22px; }
 .rich-preview :deep(a) { color:#426d4c; text-decoration:underline; }
 .publish-backdrop { position:fixed; z-index:1100; inset:0; display:grid; place-items:center; padding:24px; background:rgba(26,38,30,.42); backdrop-filter:blur(3px); }.publish-dialog { display:grid; width:min(520px,100%); gap:12px; border:1px solid #dfe7df; border-radius:13px; padding:25px; background:#fff; box-shadow:0 22px 70px rgba(24,38,27,.2); }.publish-dialog .eyebrow { margin-bottom:0; font-size:10px; }.publish-dialog h2 { margin:0; font-size:22px; letter-spacing:-.035em; }.publish-copy { margin:0 0 5px; color:#78877b; font-size:13px; line-height:1.55; }.publish-range-fields { margin-top:0; }.publish-preview { display:grid; gap:4px; border:1px solid #dfe9df; border-radius:8px; padding:11px; background:#f6faf5; }.publish-preview span { color:#536557; font-size:12px; }.publish-preview strong { color:#426d4c; font-size:13px; }.publish-actions { display:flex; justify-content:flex-end; gap:9px; margin-top:7px; }
+.publish-dialog .editor-save-status { padding:0; }
+.publish-actions button:disabled { opacity:.7; cursor:wait; }
+.publish-actions .save-button > span:first-child { margin-left:0; font-size:13px; }
+.publish-actions .save-button > .announcement-save-spinner { font-size:0; }
+.delete-button:disabled { opacity:.7; cursor:wait; }
+.delete-button .announcement-save-spinner { display:inline-block; margin-left:7px; }
 .delete-dialog .publish-preview { border-color:#f0dede; background:#fff8f8; }.delete-dialog .publish-preview strong { color:#8b3030; }.delete-button { border:0; border-radius:7px; padding:10px 15px; color:#fff; background:#a14d4d; font-family:inherit; font-size:13px; font-weight:700; cursor:pointer; }.delete-button:hover { background:#8b3030; }
 @media (max-width:700px) {
   .page-head { align-items:flex-start; flex-direction:column; }
@@ -377,6 +453,7 @@ const confirmDelete = () => {
   .content-heading { align-items:flex-start; flex-direction:column; }
   .editor-footer { align-items:stretch; flex-direction:column; padding:14px 17px; }
   .editor-footer > div { justify-content:flex-end; }
+  .editor-save-status { padding:0 17px 10px; }
   .format-toolbar { flex-wrap:wrap; }
 }
 </style>
