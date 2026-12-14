@@ -1,6 +1,6 @@
 # PasarKita
 
-> **Satu ruang digital untuk aktivitas pasar.** PasarKita adalah aplikasi web demo untuk membantu pengunjung menemukan informasi pasar, pedagang mengelola aktivitas usahanya, dan pengelola pasar menjalankan operasional harian.
+> **Satu ruang digital untuk aktivitas pasar.** PasarKita adalah aplikasi web untuk membantu pengunjung menemukan informasi pasar, pedagang mengelola aktivitas usahanya, dan pengelola pasar menjalankan operasional harian.
 
 <p align="center">
   <strong>Vue 3</strong> · <strong>Vite</strong> · <strong>Vue Router</strong> · <strong>PWA</strong>
