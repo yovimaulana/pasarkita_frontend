@@ -8,6 +8,7 @@ import { toast } from '@/composables/useToast'
 const { user } = useAuth()
 const search = ref('')
 const decision = ref(null)
+const isProcessingDecision = ref(false)
 
 const ticketById = id => db.tiket.find(ticket => ticket.id === id)
 const ticketNumber = ticket => {
@@ -70,14 +71,23 @@ const comparisonFields = pair => {
   ]
 }
 const requestDecision = (pair, merge) => { decision.value = { pair, merge } }
-const closeDecision = () => { decision.value = null }
-const resolveDecision = () => {
-  if (!decision.value) return
+const closeDecision = () => {
+  if (!isProcessingDecision.value) decision.value = null
+}
+const resolveDecision = async () => {
+  if (!decision.value || isProcessingDecision.value) return
   const { pair, merge } = decision.value
   const relation = db.cluster.find(item => item.id === pair.id)
   const candidate = ticketById(pair.baru)
   const existing = ticketById(pair.lama)
   if (!relation || !candidate || !existing || candidate.status !== 'KLASTER') {
+    decision.value = null
+    return toast('Laporan klaster ini sudah diproses atau tidak lagi tersedia.', 'err')
+  }
+  isProcessingDecision.value = true
+  await new Promise(resolve => setTimeout(resolve, 1100))
+  if (!db.cluster.some(item => item.id === pair.id) || candidate.status !== 'KLASTER' || !['BARU', 'PROSES'].includes(existing.status)) {
+    isProcessingDecision.value = false
     decision.value = null
     return toast('Laporan klaster ini sudah diproses atau tidak lagi tersedia.', 'err')
   }
@@ -104,6 +114,7 @@ const resolveDecision = () => {
   }
   db.cluster.splice(db.cluster.indexOf(relation), 1)
   decision.value = null
+  isProcessingDecision.value = false
 }
 </script>
 
@@ -191,7 +202,8 @@ const resolveDecision = () => {
     <div v-if="decision" class="decision-modal">
       <div class="decision-summary" :class="decision.merge ? 'merge-summary' : 'split-summary'"><span class="decision-icon" aria-hidden="true">{{ decision.merge ? '⤴' : '↗' }}</span><div><strong>{{ decision.merge ? 'Gabungkan ke laporan aktif?' : 'Pisahkan sebagai tiket sendiri?' }}</strong><p>{{ decision.merge ? 'Laporan baru akan ditandai sebagai duplikat. Riwayatnya dicatat pada tiket aktif.' : 'Laporan baru akan masuk ke antrean penanganan dan ditangani terpisah.' }}</p></div></div>
       <div class="decision-pair-summary"><div><span>LAPORAN BARU · {{ ticketNumber(decision.pair.candidate) }}</span><strong>{{ decision.pair.candidate.judul }}</strong><small>{{ decision.pair.candidate.lok }} · {{ decision.pair.candidate.pelapor || 'Pedagang' }}</small></div><span class="decision-arrow" aria-hidden="true">{{ decision.merge ? '→' : '≠' }}</span><div><span>{{ decision.merge ? 'TIKET UTAMA' : 'LAPORAN PEMBANDING' }} · {{ ticketNumber(decision.pair.existing) }}</span><strong>{{ decision.pair.existing.judul }}</strong><small>{{ decision.pair.existing.lok }} · {{ decision.pair.existing.pelapor || 'Pedagang' }}</small></div></div>
-      <div class="decision-actions"><button class="cancel-decision" type="button" @click="closeDecision">Kembali membandingkan</button><button :class="decision.merge ? 'confirm-merge' : 'confirm-split'" type="button" @click="resolveDecision">{{ decision.merge ? 'Ya, gabungkan' : 'Ya, pisahkan' }}</button></div>
+      <div v-if="isProcessingDecision" class="split-progress-wrap"><div class="split-progress" role="status" :aria-label="decision.merge ? 'Sedang menggabungkan laporan' : 'Sedang memisahkan laporan'"><span></span></div><p>{{ decision.merge ? 'Menggabungkan laporan dan mencatat riwayat…' : 'Memisahkan laporan ke antrean penanganan…' }}</p></div>
+      <div class="decision-actions"><button class="cancel-decision" type="button" :disabled="isProcessingDecision" @click="closeDecision">Kembali membandingkan</button><button :class="decision.merge ? 'confirm-merge' : 'confirm-split'" type="button" :disabled="isProcessingDecision" :aria-busy="isProcessingDecision" @click="resolveDecision"><span>{{ isProcessingDecision ? 'Memproses…' : decision.merge ? 'Ya, gabungkan' : 'Ya, pisahkan' }}</span><span v-if="isProcessingDecision" class="split-spinner" aria-hidden="true"></span></button></div>
     </div>
   </Modal>
 </template>
@@ -317,6 +329,16 @@ const resolveDecision = () => {
 .decision-pair-summary small { overflow: hidden; color: #899389; font-size: .62rem; text-overflow: ellipsis; white-space: nowrap; }
 .decision-arrow { display: grid; width: 25px; height: 25px; place-items: center; border-radius: 50%; background: #f2f5f0; color: #7b8c7c; font-size: .72rem; }
 .decision-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.decision-actions button:disabled { opacity: .7; cursor: wait; }
+.split-progress-wrap { display: grid; gap: 7px; }
+.split-progress { height: 5px; overflow: hidden; border-radius: 999px; background: #e6ece4; }
+.split-progress > span { display: block; width: 100%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #557a58, #91b282); transform: scaleX(0); transform-origin: left; animation: cluster-split-progress 1.1s ease-out forwards; }
+.split-progress-wrap p { color: #557a58; font-size: .68rem; font-weight: 650; }
+.split-spinner { display: inline-block; width: 13px; height: 13px; margin-left: 6px; border: 2px solid rgb(75 105 76 / 25%); border-top-color: #557a58; border-radius: 50%; vertical-align: middle; animation: cluster-split-spin .65s linear infinite; }
+.confirm-merge .split-spinner { border-color: rgb(255 255 255 / 45%); border-top-color: #fff; }
+.confirm-split:disabled { cursor: wait; opacity: .75; }
+@keyframes cluster-split-progress { to { transform: scaleX(1); } }
+@keyframes cluster-split-spin { to { transform: rotate(360deg); } }
 .cancel-decision, .confirm-merge, .confirm-split { min-height: 37px; padding: 7px 11px; border: 1px solid #e0e6de; border-radius: 8px; background: #fff; color: #637264; font-size: .7rem; font-weight: 650; }
 .cancel-decision:hover { background: #f7faf6; }
 .confirm-merge { border-color: #496c4d; background: #496c4d; color: #fff; }.confirm-merge:hover { background: #3f6043; }
