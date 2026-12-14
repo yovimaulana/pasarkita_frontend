@@ -6,6 +6,9 @@ import Modal from '@/components/Modal.vue'
 import { toast } from '@/composables/useToast'
 
 const f = ref(null)
+const isSaving = ref(false)
+const itemToDelete = ref(null)
+const isDeleting = ref(false)
 const query = ref('')
 const jenisAktif = ref('Semua')
 const jenisPilihan = ['Semua', 'Sewa', 'Layanan']
@@ -20,19 +23,37 @@ const tarifTertinggi = computed(() => Math.max(0, ...db.retribusi.map(item => Nu
 
 const baru = () => { f.value = { komponen: '', jenis: 'Layanan', harga: 0 } }
 const ubah = item => { f.value = { ...item } }
-const simpan = () => {
+const tutupForm = () => {
+  if (!isSaving.value) f.value = null
+}
+const simpan = async () => {
+  if (isSaving.value) return
   const komponen = f.value?.komponen?.trim()
   const harga = Number(f.value?.harga)
   if (!komponen || !Number.isFinite(harga) || harga <= 0) return toast('Nama komponen dan harga wajib diisi.', 'err')
+  isSaving.value = true
+  await new Promise(resolve => setTimeout(resolve, 1100))
   const edit = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date())
   const entry = { ...f.value, komponen, harga, edit: `${edit} · Anda` }
   if (f.value.id) Object.assign(db.retribusi.find(item => item.id === f.value.id), entry)
   else db.retribusi.push({ ...entry, id: Date.now() })
   f.value = null
+  isSaving.value = false
   toast('Komponen retribusi tersimpan.')
 }
-const hapus = item => {
-  db.retribusi.splice(db.retribusi.indexOf(item), 1)
+const hapus = item => { itemToDelete.value = item }
+const tutupKonfirmasiHapus = () => {
+  if (!isDeleting.value) itemToDelete.value = null
+}
+const konfirmasiHapus = async () => {
+  if (!itemToDelete.value || isDeleting.value) return
+  const target = itemToDelete.value
+  isDeleting.value = true
+  await new Promise(resolve => setTimeout(resolve, 1100))
+  const index = db.retribusi.indexOf(target)
+  if (index !== -1) db.retribusi.splice(index, 1)
+  itemToDelete.value = null
+  isDeleting.value = false
   toast('Komponen dihapus.')
 }
 </script>
@@ -97,14 +118,25 @@ const hapus = item => {
       <p class="table-footnote"><span aria-hidden="true">↳</span> Tarif per hari digunakan sebagai dasar perhitungan tagihan bulanan.</p>
     </section>
 
-    <Modal :open="!!f" :title="f?.id ? 'Ubah komponen' : 'Komponen baru'" @close="f = null">
+    <Modal :open="!!f" :title="f?.id ? 'Ubah komponen' : 'Komponen baru'" @close="tutupForm">
       <form v-if="f" class="levy-form" @submit.prevent="simpan">
         <p class="form-intro">Lengkapi informasi tarif yang akan digunakan dalam tagihan retribusi.</p>
-        <div class="field"><label for="levy-name">Nama komponen</label><input id="levy-name" v-model="f.komponen" maxlength="80" placeholder="Contoh: Kebersihan" required></div>
-        <div class="field"><label for="levy-kind">Jenis biaya</label><select id="levy-kind" v-model="f.jenis"><option>Sewa</option><option>Layanan</option></select></div>
-        <div class="field"><label for="levy-price">Tarif per hari</label><div class="currency-input"><span>Rp</span><input id="levy-price" v-model.number="f.harga" type="number" min="1" step="1" inputmode="numeric" placeholder="0" required></div><small>Masukkan nominal dalam rupiah tanpa pemisah.</small></div>
-        <button class="btn submit-button" type="submit">Simpan komponen</button>
+        <div class="field"><label for="levy-name">Nama komponen</label><input id="levy-name" v-model="f.komponen" :disabled="isSaving" maxlength="80" placeholder="Contoh: Kebersihan" required></div>
+        <div class="field"><label for="levy-kind">Jenis biaya</label><select id="levy-kind" v-model="f.jenis" :disabled="isSaving"><option>Sewa</option><option>Layanan</option></select></div>
+        <div class="field"><label for="levy-price">Tarif per hari</label><div class="currency-input"><span>Rp</span><input id="levy-price" v-model.number="f.harga" :disabled="isSaving" type="number" min="1" step="1" inputmode="numeric" placeholder="0" required></div><small>Masukkan nominal dalam rupiah tanpa pemisah.</small></div>
+        <div v-if="isSaving" class="save-progress" role="status" aria-label="Sedang menyimpan perubahan"><span></span></div>
+        <p v-if="isSaving" class="save-progress-label">Menyimpan perubahan tarif…</p>
+        <button class="btn submit-button" type="submit" :disabled="isSaving" :aria-busy="isSaving"><span>{{ isSaving ? 'Menyimpan…' : 'Simpan komponen' }}</span><span v-if="isSaving" class="save-spinner" aria-hidden="true"></span></button>
       </form>
+    </Modal>
+    <Modal :open="!!itemToDelete" title="Konfirmasi penghapusan" @close="tutupKonfirmasiHapus">
+      <section v-if="itemToDelete" class="delete-confirmation">
+        <div class="delete-confirmation-heading"><span class="delete-confirmation-icon" aria-hidden="true">!</span><div><h2>Hapus komponen ini?</h2><p>Komponen dan tarifnya akan dihapus dari daftar retribusi.</p></div></div>
+        <div class="delete-item-summary"><span>{{ itemToDelete.jenis }}</span><strong>{{ itemToDelete.komponen }}</strong><small>{{ rupiah(itemToDelete.harga) }} / hari</small></div>
+        <div v-if="isDeleting" class="delete-progress" role="status" aria-label="Sedang menghapus komponen"><span></span></div>
+        <p v-if="isDeleting" class="delete-progress-label">Menghapus komponen retribusi…</p>
+        <footer class="delete-actions"><button class="btn ghost" type="button" :disabled="isDeleting" @click="tutupKonfirmasiHapus">Batal</button><button class="delete-confirm-button" type="button" :disabled="isDeleting" :aria-busy="isDeleting" @click="konfirmasiHapus"><span>{{ isDeleting ? 'Menghapus…' : 'Ya, hapus' }}</span><span v-if="isDeleting" class="delete-spinner" aria-hidden="true"></span><span v-else aria-hidden="true">×</span></button></footer>
+      </section>
     </Modal>
   </main>
 </template>
@@ -182,6 +214,33 @@ const hapus = item => {
 .currency-input > span { padding: 0 12px; border-right: 1px solid #edf0eb; color: #718071; font-size: .82rem; font-weight: 650; }
 .levy-form .currency-input input { min-width: 0; border: 0; outline: 0; box-shadow: none; }
 .submit-button { width: 100%; margin-top: 3px; }
+.submit-button:disabled { opacity: .75; cursor: wait; }
+.save-progress { height: 5px; overflow: hidden; margin: 3px 0 2px; border-radius: 999px; background: #e6ece4; }
+.save-progress > span { display: block; width: 100%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #496c4d, #8aaa75); transform: scaleX(0); transform-origin: left; animation: levy-save-progress 1.1s ease-out forwards; }
+.save-progress-label { margin: 0 0 8px; color: #496c4d; font-size: .72rem; line-height: 1.45; font-weight: 650; }
+.save-spinner { display: inline-block; width: 14px; height: 14px; margin-left: 7px; border: 2px solid rgb(255 255 255 / 45%); border-top-color: #fff; border-radius: 50%; vertical-align: middle; animation: levy-save-spin .65s linear infinite; }
+@keyframes levy-save-progress { to { transform: scaleX(1); } }
+@keyframes levy-save-spin { to { transform: rotate(360deg); } }
+.delete-confirmation { display: grid; gap: 17px; }
+.delete-confirmation-heading { display: flex; align-items: flex-start; gap: 11px; }
+.delete-confirmation-icon { display: grid; width: 36px; height: 36px; flex: none; place-items: center; border: 1px solid #f0d6d0; border-radius: 11px; color: #a64d40; background: #fff4f1; font-weight: 800; }
+.delete-confirmation-heading h2 { color: #344438; font-size: 1rem; }
+.delete-confirmation-heading p { margin-top: 4px; color: #778379; font-size: .76rem; line-height: 1.5; }
+.delete-item-summary { display: grid; gap: 4px; border: 1px solid #eee4e1; border-radius: 10px; padding: 12px 14px; background: #fdf9f8; }
+.delete-item-summary > span { color: #8e756f; font-size: .65rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+.delete-item-summary strong { color: #3d4c40; font-size: .9rem; }
+.delete-item-summary small { color: #7b847b; font-size: .73rem; }
+.delete-progress { height: 5px; overflow: hidden; border-radius: 999px; background: #f2e6e2; }
+.delete-progress > span { display: block; width: 100%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #a95040, #d18470); transform: scaleX(0); transform-origin: left; animation: levy-delete-progress 1.1s ease-out forwards; }
+.delete-progress-label { margin: 0; color: #93493d; font-size: .72rem; line-height: 1.45; font-weight: 650; }
+.delete-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.delete-actions button { display: inline-flex; min-height: 38px; align-items: center; justify-content: center; gap: 7px; padding: 7px 12px; border-radius: 8px; font-size: .76rem; font-weight: 650; }
+.delete-actions .btn.ghost { border: 1px solid var(--levy-line); }
+.delete-actions button:disabled { opacity: .7; cursor: wait; }
+.delete-confirm-button { border: 1px solid #a64b3e; color: #fff; background: #a64b3e; }
+.delete-spinner { width: 13px; height: 13px; border: 2px solid rgb(255 255 255 / 45%); border-top-color: #fff; border-radius: 50%; animation: levy-delete-spin .65s linear infinite; }
+@keyframes levy-delete-progress { to { transform: scaleX(1); } }
+@keyframes levy-delete-spin { to { transform: rotate(360deg); } }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; clip-path: inset(50%); }
 @media (max-width: 1000px) {
   .levy-summary { grid-template-columns: repeat(3, 1fr); }
