@@ -8,6 +8,7 @@ import { toast } from '@/composables/useToast'
 
 const mode = ref('tabel')
 const f = ref(null)
+const isSaving = ref(false)
 const query = ref('')
 const statusAktif = ref('SEMUA')
 const statuses = [
@@ -37,16 +38,23 @@ const pin = event => {
   f.value.x = Math.max(0, Math.min(754, Math.round((event.clientX - rect.left) / rect.width * 800 - 23)))
   f.value.y = Math.max(0, Math.min(378, Math.round((event.clientY - rect.top) / rect.height * 440 - 31)))
 }
-const simpan = () => {
+const tutupForm = () => {
+  if (!isSaving.value) f.value = null
+}
+const simpan = async () => {
+  if (isSaving.value) return
   const kode = f.value?.kode?.trim()
   const harga = Number(f.value?.harga)
   if (!kode || !Number.isFinite(harga) || harga <= 0) return toast('Kode lapak dan harga sewa wajib diisi.', 'err')
   const duplikat = db.lapak.some(stall => stall.kode.toLowerCase() === kode.toLowerCase() && stall.id !== f.value.id)
   if (duplikat) return toast('Kode lapak sudah digunakan.', 'err')
+  isSaving.value = true
+  await new Promise(resolve => setTimeout(resolve, 1100))
   const entry = { ...f.value, kode, harga }
   if (f.value.id !== undefined) Object.assign(db.lapak.find(stall => stall.id === f.value.id), entry)
   else db.lapak.push({ ...entry, id: Date.now() })
   f.value = null
+  isSaving.value = false
   toast('Data lapak tersimpan.')
 }
 </script>
@@ -114,20 +122,22 @@ const simpan = () => {
       <footer class="workspace-footer"><span><i class="available-dot"></i>{{ counts.available }} tersedia</span><span><i class="booked-dot"></i>{{ counts.booked }} disewa</span><span><i class="closed-dot"></i>{{ counts.closed }} tidak dibuka</span><small>Pilih “Ubah” untuk memperbarui informasi lapak.</small></footer>
     </section>
 
-    <Modal :open="!!f" :title="f?.id !== undefined ? `Ubah lapak ${f.kode}` : 'Lapak baru'" @close="f = null">
+    <Modal :open="!!f" :title="f?.id !== undefined ? `Ubah lapak ${f.kode}` : 'Lapak baru'" @close="tutupForm">
       <form v-if="f" class="stall-form" @submit.prevent="simpan">
         <p class="form-intro">Atur informasi dasar dan posisi lapak pada denah pasar.</p>
         <div class="form-grid">
-          <div class="field"><label for="stall-code-input">Kode lapak</label><input id="stall-code-input" v-model="f.kode" maxlength="20" placeholder="Contoh: A-17" required></div>
-          <div class="field"><label for="stall-type-input">Tipe lapak</label><select id="stall-type-input" v-model="f.tipe"><option v-for="(label, key) in TIPE" :key="key" :value="key">{{ label }}</option></select></div>
-          <div class="field form-wide"><label for="stall-location-input">Lokasi</label><input id="stall-location-input" v-model="f.lokasi" maxlength="80" placeholder="Contoh: Blok A, baris 2"></div>
-          <div class="field"><label for="stall-status-input">Status</label><select id="stall-status-input" v-model="f.status"><option value="AVAILABLE">Tersedia</option><option value="BOOKED">Disewa</option><option value="NOT_AVAILABLE">Tidak dibuka</option></select></div>
-          <div class="field"><label for="stall-rent-input">Sewa per 6 bulan</label><div class="currency-input"><span>Rp</span><input id="stall-rent-input" v-model.number="f.harga" type="number" min="1" step="1" inputmode="numeric" placeholder="0" required></div></div>
+          <div class="field"><label for="stall-code-input">Kode lapak</label><input id="stall-code-input" v-model="f.kode" :disabled="isSaving" maxlength="20" placeholder="Contoh: A-17" required></div>
+          <div class="field"><label for="stall-type-input">Tipe lapak</label><select id="stall-type-input" v-model="f.tipe" :disabled="isSaving"><option v-for="(label, key) in TIPE" :key="key" :value="key">{{ label }}</option></select></div>
+          <div class="field form-wide"><label for="stall-location-input">Lokasi</label><input id="stall-location-input" v-model="f.lokasi" :disabled="isSaving" maxlength="80" placeholder="Contoh: Blok A, baris 2"></div>
+          <div class="field"><label for="stall-status-input">Status</label><select id="stall-status-input" v-model="f.status" :disabled="isSaving"><option value="AVAILABLE">Tersedia</option><option value="BOOKED">Disewa</option><option value="NOT_AVAILABLE">Tidak dibuka</option></select></div>
+          <div class="field"><label for="stall-rent-input">Sewa per 6 bulan</label><div class="currency-input"><span>Rp</span><input id="stall-rent-input" v-model.number="f.harga" :disabled="isSaving" type="number" min="1" step="1" inputmode="numeric" placeholder="0" required></div></div>
         </div>
         <div class="position-field"><div class="position-heading"><div><label>Posisi pada denah</label><small>Klik area denah untuk memindahkan penanda.</small></div><span>{{ f.kode || 'Lapak baru' }}</span></div>
-          <svg class="position-map" viewBox="0 0 800 440" role="img" aria-label="Pilih lokasi lapak pada denah pasar" @click="pin"><rect width="800" height="440" rx="12" fill="#f6f8f4"/><path d="M269 50v355M531 50v355M24 311h752" stroke="#e6ece3" stroke-width="18" stroke-linecap="round"/><text x="40" y="39">BLOK A</text><text x="300" y="39">BLOK B</text><text x="560" y="39">BLOK C</text><rect v-for="stall in db.lapak" :key="stall.id" :x="stall.x" :y="stall.y" :width="stall.w" :height="stall.h" rx="5" fill="#dce9d9" stroke="#fff" stroke-width="2"/><rect :x="f.x" :y="f.y" :width="f.w" :height="f.h" rx="6" fill="#6f946c" stroke="#fff" stroke-width="3"/><text class="position-code" :x="f.x + f.w / 2" :y="f.y + f.h / 2 + 3">{{ f.kode || '?' }}</text></svg>
+          <svg class="position-map" :class="{ disabled: isSaving }" viewBox="0 0 800 440" role="img" aria-label="Pilih lokasi lapak pada denah pasar" @click="!isSaving && pin($event)"><rect width="800" height="440" rx="12" fill="#f6f8f4"/><path d="M269 50v355M531 50v355M24 311h752" stroke="#e6ece3" stroke-width="18" stroke-linecap="round"/><text x="40" y="39">BLOK A</text><text x="300" y="39">BLOK B</text><text x="560" y="39">BLOK C</text><rect v-for="stall in db.lapak" :key="stall.id" :x="stall.x" :y="stall.y" :width="stall.w" :height="stall.h" rx="5" fill="#dce9d9" stroke="#fff" stroke-width="2"/><rect :x="f.x" :y="f.y" :width="f.w" :height="f.h" rx="6" fill="#6f946c" stroke="#fff" stroke-width="3"/><text class="position-code" :x="f.x + f.w / 2" :y="f.y + f.h / 2 + 3">{{ f.kode || '?' }}</text></svg>
         </div>
-        <button class="btn save-stall" type="submit">Simpan lapak</button>
+        <div v-if="isSaving" class="stall-save-progress" role="status" aria-label="Sedang menyimpan data lapak"><span></span></div>
+        <p v-if="isSaving" class="stall-save-progress-label">Menyimpan perubahan lapak…</p>
+        <button class="btn save-stall" type="submit" :disabled="isSaving" :aria-busy="isSaving"><span>{{ isSaving ? 'Menyimpan…' : 'Simpan lapak' }}</span><span v-if="isSaving" class="stall-save-spinner" aria-hidden="true"></span></button>
       </form>
     </Modal>
   </main>
@@ -235,9 +245,17 @@ const simpan = () => {
 .position-heading small { color: #939c93; font-size: .68rem; }
 .position-heading > span { padding: 4px 8px; border-radius: 6px; background: #edf4eb; color: #456d49; font-size: .7rem; font-weight: 700; }
 .position-map { display: block; width: 100%; max-height: 215px; border: 1px solid #e5eae3; border-radius: 11px; cursor: crosshair; }
+.position-map.disabled { cursor: wait; opacity: .75; }
 .position-map > text { fill: #718171; font: 700 10px var(--f-b); letter-spacing: 1.2px; }
 .position-map .position-code { fill: #fff; font: 700 10px var(--f-b); text-anchor: middle; pointer-events: none; }
 .save-stall { width: 100%; }
+.save-stall:disabled { opacity: .75; cursor: wait; }
+.stall-save-progress { height: 5px; overflow: hidden; margin: 2px 0; border-radius: 999px; background: #e6ece4; }
+.stall-save-progress > span { display: block; width: 100%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #496c4d, #8aaa75); transform: scaleX(0); transform-origin: left; animation: stall-save-progress 1.1s ease-out forwards; }
+.stall-save-progress-label { margin: 0 0 8px; color: #496c4d; font-size: .72rem; line-height: 1.45; font-weight: 650; }
+.stall-save-spinner { display: inline-block; width: 14px; height: 14px; margin-left: 7px; border: 2px solid rgb(255 255 255 / 45%); border-top-color: #fff; border-radius: 50%; vertical-align: middle; animation: stall-save-spin .65s linear infinite; }
+@keyframes stall-save-progress { to { transform: scaleX(1); } }
+@keyframes stall-save-spin { to { transform: rotate(360deg); } }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; clip-path: inset(50%); }
 @media (max-width: 1000px) {
   .stall-overview { grid-template-columns: repeat(4, 1fr); }
