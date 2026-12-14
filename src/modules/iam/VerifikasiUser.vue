@@ -8,10 +8,13 @@ import Modal from '@/components/Modal.vue'
 const { user } = useAuth()
 const activeTab = ref('MENUNGGU')
 const selectedRegistration = ref(null)
+const approvalTarget = ref(null)
+const approvalSubmitting = ref(false)
 const rejectionTarget = ref(null)
 const rejectionAction = ref('CORRECTION')
 const rejectionReason = ref('')
 const rejectionError = ref('')
+const decisionSubmitting = ref(false)
 const query = ref('')
 const normalize = value => (value || '').trim().toLocaleLowerCase('id')
 const roleName = role => ({ PEDAGANG: 'Pedagang', PETUGAS: 'Petugas lapangan', UPT: 'Admin UPT Pasar' })[role] || role
@@ -38,12 +41,24 @@ const submittedDate = registration => registration.diajukanPada
   ? new Date(registration.diajukanPada).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })
   : 'Tanggal tidak tersedia'
 const approve = registration => {
-  Object.assign(registration, {
+  approvalTarget.value = registration
+  selectedRegistration.value = null
+}
+const closeApproval = () => {
+  if (!approvalSubmitting.value) approvalTarget.value = null
+}
+const confirmApproval = async () => {
+  if (!approvalTarget.value || approvalSubmitting.value) return
+  const target = approvalTarget.value
+  approvalSubmitting.value = true
+  await new Promise(resolve => setTimeout(resolve, 1200))
+  Object.assign(target, {
     status: 'APPROVED', oleh: user.value?.nama || 'Petugas UPT',
     disetujuiPada: new Date().toISOString(), alasan: ''
   })
-  selectedRegistration.value = null
-  toast(`Registrasi ${registration.nama} berhasil disetujui.`)
+  approvalTarget.value = null
+  approvalSubmitting.value = false
+  toast(`Registrasi ${target.nama} berhasil disetujui.`)
 }
 const beginRejection = (registration, action = 'CORRECTION') => {
   rejectionTarget.value = registration
@@ -52,7 +67,11 @@ const beginRejection = (registration, action = 'CORRECTION') => {
   rejectionReason.value = ''
   rejectionError.value = ''
 }
-const submitDecision = () => {
+const closeRejection = () => {
+  if (!decisionSubmitting.value) rejectionTarget.value = null
+}
+const submitDecision = async () => {
+  if (decisionSubmitting.value) return
   if (!rejectionTarget.value) return
   const reason = rejectionReason.value.trim()
   if (reason.length < 8) {
@@ -60,17 +79,21 @@ const submitDecision = () => {
     toast(rejectionError.value, 'err')
     return
   }
+  const target = rejectionTarget.value
   const isRejection = rejectionAction.value === 'REJECT'
-  Object.assign(rejectionTarget.value, {
+  decisionSubmitting.value = true
+  await new Promise(resolve => setTimeout(resolve, 1200))
+  Object.assign(target, {
     status: isRejection ? 'DITOLAK' : 'KOREKSI', alasan: reason,
     oleh: user.value?.nama || 'Petugas UPT',
     ditolakPada: new Date().toISOString()
   })
-  const name = rejectionTarget.value.nama
+  const name = target.nama
   rejectionTarget.value = null
   rejectionReason.value = ''
   rejectionError.value = ''
   selectedRegistration.value = null
+  decisionSubmitting.value = false
   toast(isRejection ? `Registrasi ${name} ditolak.` : `Registrasi ${name} diajukan untuk koreksi.`)
 }
 const decisionTitle = computed(() => rejectionAction.value === 'REJECT' ? 'Tolak registrasi' : 'Ajukan koreksi')
@@ -138,11 +161,24 @@ const dismissDetails = () => { selectedRegistration.value = null }
     </article>
   </Modal>
 
-  <Modal :open="!!rejectionTarget" :title="decisionTitle" @close="rejectionTarget = null">
+  <Modal :open="!!approvalTarget" title="Konfirmasi persetujuan" @close="closeApproval">
+    <section v-if="approvalTarget" class="approval-confirmation">
+      <div class="approval-intro"><span class="approval-icon" aria-hidden="true">✓</span><div><h3>Setujui registrasi ini?</h3><p>{{ approvalTarget.nama }} akan mendapat akses sebagai {{ roleName(approvalTarget.role) }} setelah registrasi disetujui.</p></div></div>
+      <div class="approval-summary"><span>Pendaftar</span><strong>{{ approvalTarget.nama }}</strong><span>Peran akun</span><strong>{{ roleName(approvalTarget.role) }}</strong></div>
+      <p class="approval-note">Pastikan data dan dokumen pendaftar sudah sesuai sebelum memberikan persetujuan.</p>
+      <div v-if="approvalSubmitting" class="approval-progress" role="status" aria-label="Sedang menyetujui registrasi"><span></span></div>
+      <p v-if="approvalSubmitting" class="approval-progress-label">Memproses persetujuan registrasi…</p>
+      <footer class="approval-actions"><button class="btn ghost" type="button" :disabled="approvalSubmitting" @click="closeApproval">Periksa lagi</button><button class="approval-confirm-button" type="button" :disabled="approvalSubmitting" :aria-busy="approvalSubmitting" @click="confirmApproval"><span>{{ approvalSubmitting ? 'Memproses…' : 'Ya, setujui' }}</span><span v-if="approvalSubmitting" class="approval-spinner" aria-hidden="true"></span><span v-else aria-hidden="true">✓</span></button></footer>
+    </section>
+  </Modal>
+
+  <Modal :open="!!rejectionTarget" :title="decisionTitle" @close="closeRejection">
     <div v-if="rejectionTarget" class="rejection-dialog">
       <div class="rejection-intro"><span class="rejection-icon" aria-hidden="true">!</span><div><h3>{{ decisionTitle }}</h3><p>{{ decisionDescription }}</p></div></div>
-      <label class="reason-field"><span>{{ decisionLabel }} <b>*</b></span><textarea v-model="rejectionReason" rows="4" maxlength="500" :placeholder="rejectionAction === 'REJECT' ? 'Contoh: Dokumen tidak sesuai atau data tidak dapat diverifikasi.' : 'Contoh: Foto KTP belum jelas, mohon unggah ulang dengan tulisan terbaca.'" aria-describedby="reason-help reason-error" @input="rejectionError = ''"></textarea><span class="reason-hint-row"><small id="reason-help">Jelaskan keputusan secara spesifik agar mudah dipahami pemohon.</small><small>{{ rejectionReason.length }}/500</small></span><span v-if="rejectionError" id="reason-error" class="report-error" role="alert">{{ rejectionError }}</span></label>
-      <div class="rejection-actions"><button class="btn ghost" type="button" @click="rejectionTarget = null">Kembali</button><button :class="rejectionAction === 'REJECT' ? 'reject-confirm-button' : 'request-correction-button'" type="button" @click="submitDecision">{{ decisionButtonLabel }} <span aria-hidden="true">→</span></button></div>
+      <label class="reason-field"><span>{{ decisionLabel }} <b>*</b></span><textarea v-model="rejectionReason" :disabled="decisionSubmitting" rows="4" maxlength="500" :placeholder="rejectionAction === 'REJECT' ? 'Contoh: Dokumen tidak sesuai atau data tidak dapat diverifikasi.' : 'Contoh: Foto KTP belum jelas, mohon unggah ulang dengan tulisan terbaca.'" aria-describedby="reason-help reason-error" @input="rejectionError = ''"></textarea><span class="reason-hint-row"><small id="reason-help">Jelaskan keputusan secara spesifik agar mudah dipahami pemohon.</small><small>{{ rejectionReason.length }}/500</small></span><span v-if="rejectionError" id="reason-error" class="report-error" role="alert">{{ rejectionError }}</span></label>
+      <div v-if="decisionSubmitting" class="decision-progress" role="status" aria-label="Sedang memproses keputusan"><span></span></div>
+      <p v-if="decisionSubmitting" class="decision-progress-label">{{ rejectionAction === 'REJECT' ? 'Memproses penolakan registrasi…' : 'Mengirim permintaan koreksi…' }}</p>
+      <div class="rejection-actions"><button class="btn ghost" type="button" :disabled="decisionSubmitting" @click="closeRejection">Kembali</button><button :class="rejectionAction === 'REJECT' ? 'reject-confirm-button' : 'request-correction-button'" type="button" :disabled="decisionSubmitting" :aria-busy="decisionSubmitting" @click="submitDecision"><span>{{ decisionSubmitting ? 'Memproses…' : decisionButtonLabel }}</span><span v-if="decisionSubmitting" class="decision-spinner" aria-hidden="true"></span><span v-else aria-hidden="true">→</span></button></div>
     </div>
   </Modal>
 </template>
@@ -266,6 +302,26 @@ const dismissDetails = () => { selectedRegistration.value = null }
 .detail-actions { display: flex; justify-content: flex-end; gap: 7px; padding-top: 12px; border-top: 1px solid var(--verification-line); }
 .detail-actions button { min-height: 34px; padding: 6px 9px; border-radius: 8px; font-size: .65rem; font-weight: 650; }
 .detail-actions .reject-button { border: 1px solid #eadbd7; background: #fff; color: #8d5245; }
+.approval-confirmation { display: grid; gap: 16px; }
+.approval-intro { display: flex; align-items: flex-start; gap: 10px; }
+.approval-icon { display: grid; width: 34px; height: 34px; flex: none; place-items: center; border: 1px solid #d8e7d5; border-radius: 10px; background: #f0f7ed; color: var(--daun-dark); font-weight: 800; }
+.approval-intro h3 { font-size: .88rem; }
+.approval-intro p,.approval-note { margin-top: 4px; color: var(--ink2); font-size: .69rem; line-height: 1.5; }
+.approval-summary { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 12px; padding: 11px 12px; border: 1px solid #e3eae1; border-radius: 9px; background: #fafcf9; }
+.approval-summary span { color: var(--ink2); font-size: .62rem; }
+.approval-summary strong { color: var(--ink-strong); font-size: .72rem; }
+.approval-note { margin: 0; }
+.approval-progress { height: 5px; overflow: hidden; border-radius: 999px; background: #e6eee4; }
+.approval-progress > span { display: block; width: 100%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #39744f, #8aaa75); transform: scaleX(0); transform-origin: left; animation: approval-submit-progress 1.2s ease-out forwards; }
+.approval-progress-label { margin-top: -9px; color: var(--daun-dark); font-size: .68rem; font-weight: 650; }
+.approval-actions { display: flex; justify-content: flex-end; gap: 7px; }
+.approval-actions button { min-height: 35px; padding: 6px 10px; border-radius: 8px; font-size: .67rem; font-weight: 650; }
+.approval-actions button:disabled { opacity: .7; cursor: wait; }
+.approval-actions .btn.ghost { border: 1px solid var(--verification-line); }
+.approval-confirm-button { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--daun); background: var(--daun); color: #fff; }
+.approval-spinner { display: inline-block; width: 13px; height: 13px; border: 2px solid rgb(255 255 255 / 45%); border-top-color: #fff; border-radius: 50%; vertical-align: middle; animation: approval-submit-spin .65s linear infinite; }
+@keyframes approval-submit-progress { to { transform: scaleX(1); } }
+@keyframes approval-submit-spin { to { transform: rotate(360deg); } }
 .rejection-dialog { display: grid; gap: 17px; }
 .rejection-intro { display: flex; align-items: flex-start; gap: 10px; }
 .rejection-icon { display: grid; width: 33px; height: 33px; flex: none; place-items: center; border: 1px solid #f0d9d3; border-radius: 10px; background: #fff4f1; color: #9a493b; font: 750 .9rem var(--f-d); }
@@ -281,10 +337,17 @@ const dismissDetails = () => { selectedRegistration.value = null }
 .rejection-actions { display: flex; justify-content: flex-end; gap: 7px; }
 .rejection-actions button { min-height: 35px; padding: 6px 9px; border-radius: 8px; font-size: .65rem; font-weight: 650; }
 .rejection-actions .btn.ghost { border: 1px solid var(--verification-line); }
+.rejection-actions button:disabled { opacity: .7; cursor: wait; }
+.decision-progress { height: 5px; overflow: hidden; border-radius: 999px; background: #f2e6e2; }
+.decision-progress > span { display: block; width: 100%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #a95040, #d18470); transform: scaleX(0); transform-origin: left; animation: decision-submit-progress 1.2s ease-out forwards; }
+.decision-progress-label { margin-top: -9px; color: #93493d; font-size: .68rem; font-weight: 650; }
+.decision-spinner { display: inline-block; width: 13px; height: 13px; border: 2px solid rgb(255 255 255 / 45%); border-top-color: #fff; border-radius: 50%; vertical-align: middle; animation: decision-submit-spin .65s linear infinite; }
 .request-correction-button { border: 1px solid #a95040; background: #a95040; color: #fff; }
 .request-correction-button > span { margin-left: 3px; }
 .reject-confirm-button { border: 1px solid #923d30; background: #923d30; color: #fff; }
 .reject-confirm-button > span { margin-left: 3px; }
+@keyframes decision-submit-progress { to { transform: scaleX(1); } }
+@keyframes decision-submit-spin { to { transform: rotate(360deg); } }
 @media (hover: hover) and (pointer: fine) {
   .details-button:hover, .reject-button:hover { background: #fbf8f6; }
   .correction-button:hover { background: #eaf2e7; }
@@ -317,7 +380,7 @@ const dismissDetails = () => { selectedRegistration.value = null }
   .registration-facts { grid-template-columns: minmax(0, 1fr); }
   .detail-applicant-banner { align-items: flex-start; flex-wrap: wrap; }
   .detail-applicant-banner .registration-status { margin-left: 51px; }
-  .detail-actions, .rejection-actions { flex-direction: column-reverse; }
-  .detail-actions button, .rejection-actions button { width: 100%; }
+  .detail-actions, .rejection-actions, .approval-actions { flex-direction: column-reverse; }
+  .detail-actions button, .rejection-actions button, .approval-actions button { width: 100%; }
 }
 </style>
