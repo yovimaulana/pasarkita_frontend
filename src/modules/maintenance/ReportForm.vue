@@ -185,9 +185,13 @@ const ticketNumber = () => {
   const sequence = String(db.tiket.length + 1).padStart(4, '0')
   return `TKT-${date}-${sequence}`
 }
-const confirmSubmit = () => {
+const closeConfirmation = () => {
+  if (!submitting.value) confirmOpen.value = false
+}
+const confirmSubmit = async () => {
   if (submitting.value) return
   submitting.value = true
+  await new Promise(resolve => setTimeout(resolve, 1200))
   const ticketId = `t${Date.now()}`
   const nomorTiket = ticketNumber()
   db.tiket.push({
@@ -308,7 +312,7 @@ const closeSuccess = () => {
       </aside>
     </div>
   </div>
-  <Modal :open="confirmOpen" title="Konfirmasi laporan" @close="confirmOpen = false">
+  <Modal :open="confirmOpen" title="Konfirmasi laporan" @close="closeConfirmation">
     <article class="report-confirmation">
       <div class="confirmation-heading"><span class="confirmation-icon" aria-hidden="true">?</span><div><h2>Periksa kembali laporan</h2><p>Pastikan detail berikut sudah sesuai sebelum dikirim ke UPT Pasar.</p></div></div>
       <dl class="confirmation-details">
@@ -318,7 +322,9 @@ const closeSuccess = () => {
         <div class="full-detail"><dt>Deskripsi</dt><dd>{{ form.description.trim() }}</dd></div>
         <div><dt>Lampiran</dt><dd>{{ photos.length ? `${photos.length} foto: ${photos.map(item => item.name).join(', ')}` : 'Tidak ada' }}</dd></div>
       </dl>
-      <footer class="confirmation-actions"><button type="button" class="confirm-secondary" @click="confirmOpen = false">Kembali edit</button><button type="button" class="btn alt" :disabled="submitting" @click="confirmSubmit">{{ submitting ? 'Mengirim…' : 'Ya, kirim laporan' }} <span aria-hidden="true">→</span></button></footer>
+      <div v-if="submitting" class="submission-progress" role="status" aria-label="Sedang mengirim laporan"><span></span></div>
+      <p v-if="submitting" class="submission-status">Mengirim laporan ke UPT Pasar…</p>
+      <footer class="confirmation-actions"><button type="button" class="confirm-secondary" :disabled="submitting" @click="closeConfirmation">Kembali edit</button><button type="button" class="btn alt" :disabled="submitting" :aria-busy="submitting" @click="confirmSubmit"><span>{{ submitting ? 'Mengirim…' : 'Ya, kirim laporan' }}</span><span v-if="submitting" class="submission-spinner" aria-hidden="true"></span><span v-else aria-hidden="true">→</span></button></footer>
     </article>
   </Modal>
   <Modal :open="!!successTicket" title="Laporan berhasil dikirim" @close="closeSuccess">
@@ -447,6 +453,11 @@ const closeSuccess = () => {
 .confirmation-details dd { margin: 0; color: var(--ink-strong); font-size: .74rem; font-weight: 650; overflow-wrap: anywhere; }
 .confirmation-details .full-detail dd { font-weight: 500; line-height: 1.45; }
 .confirmation-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.submission-progress { height: 5px; overflow: hidden; border-radius: 999px; background: #e6ece4; }
+.submission-progress > span { display: block; width: 100%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #39744f, #8aaa75); transform: scaleX(0); transform-origin: left; animation: report-submit-progress 1.2s ease-out forwards; }
+.submission-status { margin-top: -9px; color: var(--daun-dark); font-size: .68rem; font-weight: 650; }
+.submission-spinner { width: 14px; height: 14px; border: 2px solid rgb(255 255 255 / 45%); border-top-color: #fff; border-radius: 50%; animation: report-submit-spin .65s linear infinite; }
+.confirmation-actions button:disabled { opacity: .7; cursor: wait; }
 .confirm-secondary { border: 1px solid var(--report-line); border-radius: 8px; padding: 8px 11px; background: #fff; color: var(--ink2); font-size: .7rem; font-weight: 650; }
 .report-success { justify-items: center; text-align: center; }
 .success-icon { width: 48px; height: 48px; border-radius: 50%; background: #e6f3e5; color: #39744f; font-size: 1.35rem; }
@@ -455,6 +466,8 @@ const closeSuccess = () => {
 .ticket-number-card span { color: var(--ink2); font-size: .65rem; }
 .ticket-number-card strong { color: var(--daun-dark); font: 800 1.15rem var(--f-d); letter-spacing: .04em; }
 .ticket-number-card button { justify-self: center; border: 0; background: transparent; color: var(--daun-dark); font-size: .68rem; font-weight: 700; }
+@keyframes report-submit-progress { to { transform: scaleX(1); } }
+@keyframes report-submit-spin { to { transform: rotate(360deg); } }
 .success-view-button { width: 100%; }
 .report-sidebar { position: sticky; top: 16px; display: grid; gap: 11px; }
 .report-guide-card, .report-flow-card { padding: 16px; border: 1px solid var(--report-line); border-radius: 14px; background: #fff; }
