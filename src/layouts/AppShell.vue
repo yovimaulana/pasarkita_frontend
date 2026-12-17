@@ -15,7 +15,8 @@ const items = computed(() => {
 const groups = computed(() => {
   const grouped = new Map()
   for (const item of items.value) {
-    const section = item.pending || item.to === '/akun' ? 'Akun'
+    const section = item.to === '/pengaturan-font' ? 'Preferensi'
+      : item.pending || item.to === '/akun' ? 'Akun'
       : item.roles.includes('*') ? 'Jelajahi'
       : ['/menunggu-pembayaran', '/riwayat-pembayaran'].includes(item.to) ? 'Retribusi'
         : ['/komoditas', '/harga-harian', '/riwayat-harga', '/pengumuman'].includes(item.to) ? 'Informasi pasar'
@@ -34,7 +35,8 @@ const guestItems = [
   { to: '/', label: 'Harga', hash: '#harga' },
   { to: '/pencarian', label: 'Cari' },
   { to: '/peta', label: 'Peta' },
-  { to: '/', label: 'Info', hash: '#pengumuman' }
+  { to: '/', label: 'Info', hash: '#pengumuman' },
+  { to: '/pengaturan-font', label: 'Font' }
 ]
 const isPrimaryActive = item => item.paths.includes(route.path)
 const isGuestActive = item => item.to === route.path && (!item.hash || route.hash === item.hash)

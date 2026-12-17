@@ -35,6 +35,13 @@ PasarKita merangkum layanan pasar dalam satu antarmuka yang dapat digunakan di d
 - Pengelolaan komoditas, harga, dan pengumuman.
 - Dashboard kerusakan fasilitas dan pengelompokan tiket serupa.
 
+### Preferensi tampilan
+
+- Buka **Font aplikasi** untuk memilih satu dari empat pasangan font yang diterapkan di seluruh halaman.
+- Pilihan tersedia: default (**Instrument Sans** + **Bricolage Grotesque**), **Open Sans** + **Montserrat**, **Inter** + **Plus Jakarta Sans**, dan **Nunito Sans** + **Poppins**.
+- Atur ukuran teks ke **Kecil (90%)**, **Standar (100%)**, atau **Besar (110%)**; perubahan langsung diterapkan ke seluruh halaman.
+- Pilihan disimpan di browser dan berlaku pada halaman publik maupun halaman setelah masuk.
+
 ## Peran pengguna
 
 | Peran | Akses utama |
