@@ -37,9 +37,10 @@ PasarKita merangkum layanan pasar dalam satu antarmuka yang dapat digunakan di d
 
 ### Preferensi tampilan
 
-- Buka **Font aplikasi** untuk memilih satu dari empat pasangan font yang diterapkan di seluruh halaman.
+- Buka **Preferensi tampilan** untuk mengatur font, ukuran teks, dan tema seluruh halaman.
 - Pilihan tersedia: default (**Instrument Sans** + **Bricolage Grotesque**), **Open Sans** + **Montserrat**, **Inter** + **Plus Jakarta Sans**, dan **Nunito Sans** + **Poppins**.
 - Atur ukuran teks ke **Kecil (90%)**, **Standar (100%)**, atau **Besar (110%)**; perubahan langsung diterapkan ke seluruh halaman.
+- Pilih tema **Default terang** atau **Deep Charcoal + Emerald**. Tema gelap memakai latar `#121212`, surface `#1E1E22`, border `#2E2E34`, aksen `#10B981`, dan teks `#F4F4F5`/`#A1A1AA`.
 - Pilihan disimpan di browser dan berlaku pada halaman publik maupun halaman setelah masuk.
 
 ## Peran pengguna

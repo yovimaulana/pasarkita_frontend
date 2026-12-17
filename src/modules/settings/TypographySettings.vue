@@ -1,12 +1,13 @@
 <script setup>
 import { FONT_PRESETS, FONT_SIZE_PRESETS, fontPreset, fontSizePreset } from '@/composables/useTypography'
+import { THEME_PRESETS, themePreset } from '@/composables/useTheme'
 </script>
 
 <template>
   <div class="typography-page">
     <header class="typography-heading">
-      <h1>Font aplikasi</h1>
-      <p>Atur jenis huruf yang digunakan di seluruh halaman PasarKita.</p>
+      <h1>Preferensi tampilan</h1>
+      <p>Atur font, ukuran teks, dan tema yang digunakan di PasarKita.</p>
     </header>
 
     <section class="typography-section" aria-labelledby="font-pair-title">
@@ -83,13 +84,51 @@ import { FONT_PRESETS, FONT_SIZE_PRESETS, fontPreset, fontSizePreset } from '@/c
       </div>
     </section>
 
+    <section class="typography-section theme-section" aria-labelledby="theme-title">
+      <div class="section-description">
+        <h2 id="theme-title">Tema aplikasi</h2>
+        <p>Pilih tampilan yang nyaman. Tema diterapkan di seluruh halaman.</p>
+      </div>
+      <div class="font-panel">
+        <fieldset class="theme-options">
+          <legend>Pilih tema aplikasi</legend>
+          <div class="theme-options-grid">
+            <label
+              v-for="theme in THEME_PRESETS"
+              :key="theme.id"
+              class="theme-option"
+              :class="{ selected: themePreset === theme.id }"
+            >
+              <input v-model="themePreset" type="radio" name="theme-preset" :value="theme.id">
+              <span class="theme-option-content">
+                <span class="theme-option-title">
+                  <strong>{{ theme.label }}</strong>
+                  <span v-if="themePreset === theme.id" class="font-status">Aktif</span>
+                </span>
+                <span class="theme-swatches" aria-hidden="true">
+                  <span
+                    v-for="(color, index) in theme.colors"
+                    :key="color"
+                    :style="{ backgroundColor: color }"
+                    :class="{ 'theme-swatch-border': index === 1 }"
+                  ></span>
+                </span>
+                <span class="theme-option-description">{{ theme.description }}</span>
+              </span>
+            </label>
+          </div>
+        </fieldset>
+        <p class="font-save-note">Tema langsung diterapkan dan disimpan di browser ini.</p>
+      </div>
+    </section>
+
     <section class="typography-section coverage-section" aria-labelledby="coverage-title">
       <div class="section-description">
         <h2 id="coverage-title">Berlaku di seluruh situs</h2>
         <p>Pasangan font yang dipilih mengikuti Anda di halaman publik dan setelah masuk.</p>
       </div>
       <div class="coverage-panel">
-        <p>Font isi dan judul diterapkan konsisten pada:</p>
+        <p>Preferensi tampilan diterapkan konsisten pada:</p>
         <ul>
           <li>Judul halaman dan bagian</li>
           <li>Paragraf dan formulir</li>
@@ -114,8 +153,8 @@ import { FONT_PRESETS, FONT_SIZE_PRESETS, fontPreset, fontSizePreset } from '@/c
 .font-options legend { margin-bottom: 12px; color: var(--ink-strong); font-size: .9rem; font-weight: 600; }
 .font-options-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .font-option { display: flex; min-width: 0; align-items: flex-start; gap: 10px; padding: 14px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--card); cursor: pointer; }
-.font-option.selected { border-color: var(--daun); background: #f7fbf6; }
-.font-option:focus-within { outline: 3px solid #e6f1e7; outline-offset: 2px; }
+.font-option.selected { border-color: var(--daun); background: var(--daun-bg); }
+.font-option:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
 .font-option input { width: 17px; height: 17px; flex: none; margin: 2px 0 0; accent-color: var(--daun); }
 .font-option-content { display: grid; min-width: 0; flex: 1; gap: 10px; }
 .font-option-title { display: flex; min-width: 0; align-items: flex-start; justify-content: space-between; gap: 6px; color: var(--ink-strong); font-size: .82rem; line-height: 1.35; }
@@ -129,12 +168,26 @@ import { FONT_PRESETS, FONT_SIZE_PRESETS, fontPreset, fontSizePreset } from '@/c
 .font-size-options legend { margin-bottom: 12px; color: var(--ink-strong); font-size: .9rem; font-weight: 600; }
 .font-size-options-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .font-size-option { display: flex; min-width: 0; align-items: flex-start; gap: 9px; padding: 14px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--card); cursor: pointer; }
-.font-size-option.selected { border-color: var(--daun); background: #f7fbf6; }
-.font-size-option:focus-within { outline: 3px solid #e6f1e7; outline-offset: 2px; }
+.font-size-option.selected { border-color: var(--daun); background: var(--daun-bg); }
+.font-size-option:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
 .font-size-option input { width: 17px; height: 17px; flex: none; margin: 2px 0 0; accent-color: var(--daun); }
 .font-size-option-copy { display: grid; flex: 1; gap: 3px; color: var(--ink-strong); font-size: .85rem; }
 .font-size-option-copy strong { font-weight: 650; }
 .font-size-option-copy > span { color: var(--ink2); font-size: .78rem; }
+.theme-options { min-width: 0; margin: 0; padding: 0; border: 0; }
+.theme-options legend { margin-bottom: 12px; color: var(--ink-strong); font-size: .9rem; font-weight: 600; }
+.theme-options-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.theme-option { display: flex; min-width: 0; align-items: flex-start; gap: 10px; padding: 14px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--card); cursor: pointer; }
+.theme-option.selected { border-color: var(--daun); background: var(--daun-bg); }
+.theme-option:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
+.theme-option input { width: 17px; height: 17px; flex: none; margin: 2px 0 0; accent-color: var(--daun); }
+.theme-option-content { display: grid; min-width: 0; flex: 1; gap: 9px; }
+.theme-option-title { display: flex; min-width: 0; align-items: flex-start; justify-content: space-between; gap: 6px; color: var(--ink-strong); font-size: .82rem; line-height: 1.35; }
+.theme-option-title strong { font-weight: 650; }
+.theme-swatches { display: flex; gap: 7px; }
+.theme-swatches > span { width: 28px; height: 28px; border-radius: 7px; }
+.theme-swatches > .theme-swatch-border { border: 1px solid var(--line-strong); }
+.theme-option-description { color: var(--ink2); font-size: .78rem; }
 .font-save-note { margin-top: 12px; color: var(--ink); font-size: .8rem; }
 .font-role-label { color: var(--ink); font-size: .77rem; font-weight: 600; }
 .font-preview { margin-top: 22px; padding: 18px; border-radius: 10px; background: var(--card); }
@@ -154,6 +207,7 @@ import { FONT_PRESETS, FONT_SIZE_PRESETS, fontPreset, fontSizePreset } from '@/c
   .font-panel { padding: 17px; }
   .font-options-grid { grid-template-columns: minmax(0, 1fr); }
   .font-size-options-grid { grid-template-columns: minmax(0, 1fr); }
+  .theme-options-grid { grid-template-columns: minmax(0, 1fr); }
   .font-preview { padding: 15px; }
   .coverage-panel { padding: 16px; }
   .coverage-panel ul { grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 14px; }

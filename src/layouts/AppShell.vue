@@ -36,7 +36,7 @@ const guestItems = [
   { to: '/pencarian', label: 'Cari' },
   { to: '/peta', label: 'Peta' },
   { to: '/', label: 'Info', hash: '#pengumuman' },
-  { to: '/pengaturan-font', label: 'Font' }
+  { to: '/pengaturan-font', label: 'Tampilan' }
 ]
 const isPrimaryActive = item => item.paths.includes(route.path)
 const isGuestActive = item => item.to === route.path && (!item.hash || route.hash === item.hash)

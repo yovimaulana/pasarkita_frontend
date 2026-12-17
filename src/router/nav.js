@@ -3,7 +3,7 @@ export const NAV = [
   { to: '/', label: 'Beranda', roles: ['*'], mod: 'public/PublicHome' },
   { to: '/peta', label: 'Peta pasar', roles: ['*'], mod: 'public/MapPage' },
   { to: '/pencarian', label: 'Pencarian', roles: ['*'], mod: 'public/SearchPage' },
-  { to: '/pengaturan-font', label: 'Font aplikasi', roles: ['*'], mod: 'settings/TypographySettings' },
+  { to: '/pengaturan-font', label: 'Preferensi tampilan', roles: ['*'], mod: 'settings/TypographySettings' },
   { to: '/verifikasi-user', label: 'Verifikasi registrasi', roles: ['UPT'], mod: 'iam/VerifikasiUser' },
   { to: '/biaya-retribusi', label: 'Master retribusi', roles: ['UPT'], mod: 'info/BiayaRetribusi' },
   { to: '/menunggu-pembayaran', label: 'Menunggu Pembayaran', roles: ['UPT', 'PETUGAS'], mod: 'payment/OutstandingPayments' },
