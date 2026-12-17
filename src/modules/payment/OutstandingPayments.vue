@@ -7,6 +7,7 @@ import StallMap from '@/components/StallMap.vue'
 import Modal from '@/components/Modal.vue'
 import { useAuth } from '@/composables/useAuth'
 import { toast } from '@/composables/useToast'
+import { themePreset } from '@/composables/useTheme'
 
 const { user } = useAuth()
 
@@ -427,7 +428,7 @@ onActivated(refreshInvoices)
       <div v-if="pendingStalls.length" class="map-list-layout">
         <section class="map-panel" aria-label="Denah pasar dengan lapak menunggu pembayaran">
           <header class="map-panel-heading"><div><h3>Denah pasar</h3><p>{{ pendingStalls.length }} lapak perlu pembayaran</p></div><span class="map-state"><i></i> Tagihan tertunda</span></header>
-          <StallMap :stalls="mapStalls" :selected="mapSelection" :filter="isPaymentStall" legend-mode="payments" @select="selectStall" />
+          <StallMap :stalls="mapStalls" :selected="mapSelection" :filter="isPaymentStall" :dark-theme="themePreset === 'emerald-dark'" legend-mode="payments" @select="selectStall" />
           <p class="map-instruction"><span aria-hidden="true">↖</span> Pilih penanda berwarna atau lapak pada daftar untuk melihat invoice.</p>
         </section>
         <aside class="stall-list-panel" aria-label="Daftar lapak menunggu pembayaran">

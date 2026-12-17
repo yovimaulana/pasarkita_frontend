@@ -1,16 +1,32 @@
 <script setup>
-const props = defineProps({ stalls: Array, selected: Object, filter: Function, legendMode: String, selectedColor: String, legendTop: Boolean, scrollHint: Boolean, entranceArrows: Boolean })
+const props = defineProps({ stalls: Array, selected: Object, filter: Function, legendMode: String, selectedColor: String, darkTheme: Boolean, legendTop: Boolean, scrollHint: Boolean, entranceArrows: Boolean })
 const emit = defineEmits(['select'])
-const selectedFill = props.selectedColor || '#dbeafe'
-const selectedAccent = '#2563eb'
-const selectedStroke = '#1d4ed8'
-const fill = stall => props.selected?.id === stall.id ? selectedFill : stall.isMyApplication ? '#dce8f5' : stall.isPaymentPending ? '#ffedc6' : stall.isOwned ? '#e4f0e2' : ({ AVAILABLE: '#e1eee0', BOOKED: '#fff1cf', NOT_AVAILABLE: '#e9ede8' })[stall.status]
-const accent = stall => props.selected?.id === stall.id ? selectedAccent : stall.isMyApplication ? '#5277a4' : stall.isPaymentPending ? '#b7792d' : stall.isOwned ? '#39744f' : ({ AVAILABLE: '#5d8a5c', BOOKED: '#bb8d34', NOT_AVAILABLE: '#929d92' })[stall.status]
+const fill = stall => {
+  if (props.darkTheme) {
+    if (props.selected?.id === stall.id) return '#065f46'
+    if (stall.isMyApplication) return '#1e3a5f'
+    if (stall.isPaymentPending) return '#493516'
+    if (stall.isOwned) return '#18382e'
+    return ({ AVAILABLE: '#18382e', BOOKED: '#493516', NOT_AVAILABLE: '#303036' })[stall.status]
+  }
+  return props.selected?.id === stall.id ? (props.selectedColor || '#dbeafe') : stall.isMyApplication ? '#dce8f5' : stall.isPaymentPending ? '#ffedc6' : stall.isOwned ? '#e4f0e2' : ({ AVAILABLE: '#e1eee0', BOOKED: '#fff1cf', NOT_AVAILABLE: '#e9ede8' })[stall.status]
+}
+const accent = stall => {
+  if (props.darkTheme) {
+    if (props.selected?.id === stall.id) return '#6ee7b7'
+    if (stall.isMyApplication) return '#93c5fd'
+    if (stall.isPaymentPending) return '#fbbf24'
+    if (stall.isOwned) return '#34d399'
+    return ({ AVAILABLE: '#34d399', BOOKED: '#fbbf24', NOT_AVAILABLE: '#a1a1aa' })[stall.status]
+  }
+  return props.selected?.id === stall.id ? '#2563eb' : stall.isMyApplication ? '#5277a4' : stall.isPaymentPending ? '#b7792d' : stall.isOwned ? '#39744f' : ({ AVAILABLE: '#5d8a5c', BOOKED: '#bb8d34', NOT_AVAILABLE: '#929d92' })[stall.status]
+}
+const selectedStroke = () => props.darkTheme ? '#6ee7b7' : '#1d4ed8'
 const dim = stall => props.filter && !props.filter(stall)
 </script>
 
 <template>
-  <div class="market-map-card" :class="{ 'legend-top': legendTop }">
+  <div class="market-map-card" :class="{ 'legend-top': legendTop, 'dark-theme': darkTheme }">
     <footer class="map-legend" aria-label="Keterangan peta lapak">
       <template v-if="legendMode === 'owned'">
         <span class="legend-title">LOKASI USAHA ANDA</span>
@@ -40,7 +56,7 @@ const dim = stall => props.filter && !props.filter(stall)
     <div class="map-canvas" tabindex="0" aria-label="Denah pasar; geser ke samping pada layar kecil untuk melihat seluruh blok">
       <svg viewBox="0 0 800 440" role="group" aria-label="Denah interaktif pasar">
         <defs>
-          <pattern id="market-floor-grid" width="18" height="18" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".7" fill="#dfe6dc" /></pattern>
+          <pattern id="market-floor-grid" width="18" height="18" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".7" :fill="darkTheme ? '#303036' : '#dfe6dc'" /></pattern>
         </defs>
         <rect class="map-ground" width="800" height="440" rx="13" />
         <rect width="800" height="440" rx="13" fill="url(#market-floor-grid)" opacity=".55" />
@@ -67,7 +83,7 @@ const dim = stall => props.filter && !props.filter(stall)
         <g v-for="stall in stalls" :key="stall.id" class="stall-marker" :class="[{ selected: selected?.id === stall.id, dimmed: dim(stall), 'payment-pending': stall.isPaymentPending, 'my-application': stall.isMyApplication }, `status-${stall.status.toLowerCase()}`]"
           :tabindex="dim(stall) ? -1 : 0" role="button" :aria-pressed="selected?.id === stall.id" :aria-label="`Lapak ${stall.kode}, ${stall.isMyApplication ? 'sedang diajukan oleh Anda' : stall.isPaymentPending ? 'menunggu pembayaran' : stall.isOwned ? 'milik Anda' : stall.status === 'BOOKED' ? 'disewa' : stall.status === 'AVAILABLE' ? 'tersedia' : 'tidak dibuka'}${stall.nama ? `, ${stall.nama}` : ''}`"
           @click="emit('select', stall)" @keydown.enter="emit('select', stall)" @keydown.space.prevent="emit('select', stall)">
-          <rect class="stall-shape" :x="stall.x" :y="stall.y" :width="stall.w" :height="stall.h" rx="5" :fill="fill(stall)" :stroke="selected?.id === stall.id ? selectedStroke : '#fff'" :stroke-width="selected?.id === stall.id ? 2.5 : 1.5" />
+          <rect class="stall-shape" :x="stall.x" :y="stall.y" :width="stall.w" :height="stall.h" rx="5" :fill="fill(stall)" :stroke="selected?.id === stall.id ? selectedStroke() : darkTheme ? '#27272c' : '#fff'" :stroke-width="selected?.id === stall.id ? 2.5 : 1.5" />
           <rect class="stall-awning" :x="stall.x + 2" :y="stall.y + 2" :width="stall.w - 4" height="7" rx="2.5" :fill="accent(stall)" />
           <text class="stall-code" :x="stall.x + stall.w / 2" :y="stall.y + stall.h / 2 + 8">{{ stall.kode }}</text>
         </g>
@@ -117,8 +133,28 @@ const dim = stall => props.filter && !props.filter(stall)
 .legend-dot.pending { background: #b7792d; }
 .legend-dot.my-application { background: #5277a4; }
 .legend-tip { margin-left: auto; color: #929d92; font-size: .67rem; white-space: nowrap; }
+.market-map-card.dark-theme { border-color:#3a3a40; background:#18181b; }
+.dark-theme .map-ground { fill:#18181b; }
+.dark-theme .map-aisle, .dark-theme .map-cross-aisle { fill:#242429; }
+.dark-theme .aisle-dash { stroke:#3a3a40; }
+.dark-theme .aisle-label { fill:#71717a; }
+.dark-theme .entrance-arrows { stroke:#a1a1aa; }
+.dark-theme .block-zone rect { fill:#1e1e22; stroke:#3a3a40; }
+.dark-theme .block-name text { fill:#a1a1aa; }
+.dark-theme .stall-code { fill:#f4f4f5; }
+.dark-theme .main-entrance path { stroke:#a1a1aa; }
+.dark-theme .main-entrance text { fill:#a1a1aa; }
+.dark-theme .map-canvas { scrollbar-color:#52525b transparent; }
+.dark-theme .legend-title { color:#a1a1aa; }
+.dark-theme .legend-item { color:#d4d4d8; }
+.dark-theme .legend-tip { color:#a1a1aa; }
+.dark-theme .legend-dot.available, .dark-theme .legend-dot.owned { background:#34d399; }
+.dark-theme .legend-dot.booked, .dark-theme .legend-dot.pending { background:#fbbf24; }
+.dark-theme .legend-dot.closed { background:#a1a1aa; }
+.dark-theme .stall-marker:focus-visible .stall-shape { stroke:#6ee7b7 !important; }
 @media (hover: hover) and (pointer: fine) {
   .stall-marker:not(.dimmed):hover .stall-shape { filter: brightness(.97); stroke: var(--daun-dark); stroke-width: 2.5; }
+  .dark-theme .stall-marker:not(.dimmed):hover .stall-shape { filter:brightness(1.12); stroke:#6ee7b7; }
 }
 @media (max-width: 720px) {
   .map-canvas svg { width: 720px; min-width: 720px; }
@@ -126,6 +162,7 @@ const dim = stall => props.filter && !props.filter(stall)
   .legend-title { width: 100%; }
   .legend-tip { display: none; }
   .has-scroll-hint .map-scroll-hint { position: absolute; top: 0; right: 0; bottom: 0; display: flex; width: 32px; align-items: center; justify-content: center; flex-direction: column; gap: 1px; background: linear-gradient(90deg, transparent, rgba(255,255,255,.94) 42%); color: #526b54; font-size: 8px; pointer-events: none; }
+  .dark-theme .has-scroll-hint .map-scroll-hint { background:linear-gradient(90deg,transparent,#18181b 42%); color:#6ee7b7; }
   .map-scroll-hint b { font-size: 21px; line-height: 16px; }
 }
 </style>

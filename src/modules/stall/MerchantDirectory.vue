@@ -4,6 +4,7 @@ import { db } from '@/services/store'
 import StallMap from '@/components/StallMap.vue'
 import Modal from '@/components/Modal.vue'
 import { toast } from '@/composables/useToast'
+import { themePreset } from '@/composables/useTheme'
 
 const query = ref('')
 const statusFilter = ref('SEMUA')
@@ -223,7 +224,7 @@ const openDetails = merchant => { selectedId.value = merchant.id; detailOpen.val
           <header class="section-header"><div><p class="section-kicker">PEMETAAN LOKASI USAHA</p><h3 id="mapping-heading">Posisi lapak {{ selectedMerchant.nama }}</h3><p>Klik kartu lapak terhubung untuk menyorot posisinya di peta.</p></div><div v-if="selectedMapStall" class="selection-note"><strong>{{ selectedMapStall.kode }}</strong><span>{{ selectedMapStall.status === 'BOOKED' ? `Disewa oleh ${selectedMapStall.nama}` : selectedMapStall.status === 'AVAILABLE' ? 'Siap dipetakan' : 'Tidak tersedia' }}</span></div></header>
           <div class="mapping-layout" :class="{ 'map-first': view === 'map' }">
             <div class="mapping-list"><div v-if="selectedAssignments.length" class="assigned-block"><span class="block-label">Lapak terhubung</span><button v-for="stall in selectedAssignments" :key="stall.id" type="button" class="assigned-stall" :class="{ selected: selectedStallId === stall.id }" @click="selectOwnedStall(stall)"><span class="stall-code">{{ stall.kode }}</span><span class="assigned-copy"><strong>{{ stall.nama || selectedMerchant.nama }}</strong><small>{{ stall.lokasi }} · {{ stall.tipe }}</small></span><span class="assigned-actions"><em>Terpetakan</em><span role="presentation" @click.stop="startEditStall(stall)">Ubah posisi</span><span role="presentation" class="release-button" @click.stop="releaseTarget = stall">Lepaskan</span></span></button></div><div v-else class="directory-empty assigned-empty"><strong>Belum ada lapak terhubung</strong><span>Pilih posisi lapak melalui peta.</span></div></div>
-            <div class="map-wrap"><StallMap :stalls="mapStalls" :selected="selectedMapStall" legend-mode="owned" @select="selectMapStall" /><button type="button" class="assign-button" :disabled="!selectedMapStall || !isAvailableForMapping(selectedMapStall)" @click="requestAssignStall">Petakan ke lapak terpilih <span>→</span></button></div>
+            <div class="map-wrap"><StallMap :stalls="mapStalls" :selected="selectedMapStall" :dark-theme="themePreset === 'emerald-dark'" legend-mode="owned" @select="selectMapStall" /><button type="button" class="assign-button" :disabled="!selectedMapStall || !isAvailableForMapping(selectedMapStall)" @click="requestAssignStall">Petakan ke lapak terpilih <span>→</span></button></div>
           </div>
         </section>
       </section>
@@ -241,7 +242,7 @@ const openDetails = merchant => { selectedId.value = merchant.id; detailOpen.val
       <div v-if="selectedMerchant" class="position-modal">
         <div class="position-current"><span class="block-label">LAPAK SAAT INI</span><strong>{{ db.lapak.find(stall => stall.id === editingStallId)?.kode }}</strong><span>{{ db.lapak.find(stall => stall.id === editingStallId)?.lokasi }}</span></div>
         <p class="position-instruction">Pilih marker berwarna hijau muda pada peta untuk menjadi posisi baru {{ selectedMerchant.nama }}. Lapak yang sedang disewa atau tidak dibuka tidak dapat dipilih.</p>
-        <StallMap :stalls="mapStalls" :selected="selectedMapStall" legend-mode="owned" @select="selectMapStall" />
+        <StallMap :stalls="mapStalls" :selected="selectedMapStall" :dark-theme="themePreset === 'emerald-dark'" legend-mode="owned" @select="selectMapStall" />
         <div v-if="selectedMapStall" class="position-selection"><span>Posisi baru dipilih</span><strong>{{ selectedMapStall.kode }}</strong><small>{{ selectedMapStall.lokasi }}</small></div>
         <div v-if="savingPosition" class="mapping-progress" role="status" aria-label="Sedang menyimpan perubahan posisi"><span></span></div>
         <p v-if="savingPosition" class="mapping-progress-label">Menyimpan perubahan posisi lapak…</p>

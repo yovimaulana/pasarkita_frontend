@@ -6,6 +6,7 @@ import StallMap from '@/components/StallMap.vue'
 import Modal from '@/components/Modal.vue'
 import { toast } from '@/composables/useToast'
 import { useAuth } from '@/composables/useAuth'
+import { themePreset } from '@/composables/useTheme'
 
 const { user } = useAuth()
 const sel = ref(null)
@@ -247,7 +248,7 @@ const proses = async () => {
         <div class="decision-type" :class="sel.tipe === 'perpanjang' ? 'renewal-type' : 'new-type'"><i></i>{{ formatType(sel.tipe) }}<span>·</span> {{ sel.kode }}</div>        
          <section class="decision-context" aria-label="Denah posisi lapak">
           <div class="context-map-heading"><div><span class="context-label">DENAH PASAR · 3 BLOK</span><strong>{{ sel.kode }}<small v-if="linkedStall?.lokasi"> · {{ linkedStall.lokasi }}</small></strong></div><span class="map-pin-label"><i></i>Lapak disorot pada peta</span></div>
-          <div class="decision-map"><div class="decision-map-inner"><StallMap :stalls="db.lapak" :selected="linkedStall" :filter="isSelectedStall" /><button v-if="linkedStall" class="map-person-label" :style="personLabelPosition" type="button" :aria-label="`Tampilkan informasi pengaju ${sel.pemohon}`" @click="mode = mode === 'lokasi' ? 'pemohon-lokasi' : 'pemohon'"><span class="person-label-dot"></span><span>{{ sel.pemohon || 'Lihat pemohon' }}</span><span class="person-label-arrow" aria-hidden="true">↗</span></button></div></div>
+          <div class="decision-map"><div class="decision-map-inner"><StallMap :stalls="db.lapak" :selected="linkedStall" :filter="isSelectedStall" :dark-theme="themePreset === 'emerald-dark'" /><button v-if="linkedStall" class="map-person-label" :style="personLabelPosition" type="button" :aria-label="`Tampilkan informasi pengaju ${sel.pemohon}`" @click="mode = mode === 'lokasi' ? 'pemohon-lokasi' : 'pemohon'"><span class="person-label-dot"></span><span>{{ sel.pemohon || 'Lihat pemohon' }}</span><span class="person-label-arrow" aria-hidden="true">↗</span></button></div></div>
           <p class="map-caption">Klik nama pemohon pada peta untuk melihat informasi pengajuan.</p>
         </section>
         <div v-if="mode === 'detail'" class="application-detail">

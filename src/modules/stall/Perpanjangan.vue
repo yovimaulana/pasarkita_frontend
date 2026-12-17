@@ -4,6 +4,7 @@ import { db } from '@/services/store'
 import { KOMODITAS, rupiah } from '@/services/mock'
 import StallMap from '@/components/StallMap.vue'
 import { useAuth } from '@/composables/useAuth'
+import { themePreset } from '@/composables/useTheme'
 import Modal from '@/components/Modal.vue'
 
 const { user } = useAuth()
@@ -175,7 +176,7 @@ const confirmRenewal = async () => {
             <div><p class="section-step">LOKASI LAPAK</p><h2>Peta lapak Anda</h2><p>Pilih penanda berwarna untuk memilih lapak yang ingin diperpanjang.</p></div>
             <span class="map-owned-legend"><i></i>Lapak Anda</span>
           </div>
-          <StallMap :stalls="mapStalls" :selected="selectedStall" :filter="stall => ownedStalls.some(owned => owned.kode === stall.kode)" @select="handleMapSelect" />
+          <StallMap :stalls="mapStalls" :selected="selectedStall" :filter="stall => ownedStalls.some(owned => owned.kode === stall.kode)" :dark-theme="themePreset === 'emerald-dark'" @select="handleMapSelect" />
           <p class="map-location-note"><span aria-hidden="true">⌖</span> Denah membantu Anda mengenali lokasi setiap lapak di dalam pasar.</p>
         </section>
       </div>

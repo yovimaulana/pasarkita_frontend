@@ -5,6 +5,7 @@ import { rupiah, TIPE } from '@/services/mock'
 import StallMap from '@/components/StallMap.vue'
 import Modal from '@/components/Modal.vue'
 import { toast } from '@/composables/useToast'
+import { themePreset } from '@/composables/useTheme'
 
 const mode = ref('tabel')
 const f = ref(null)
@@ -100,7 +101,7 @@ const simpan = async () => {
 
       <div v-if="mode === 'peta'" class="map-panel">
         <div class="map-instruction"><span aria-hidden="true">⌖</span><p>Pilih penanda lapak di denah untuk melihat dan mengubah datanya.</p><small>{{ stallsFiltered.length }} penanda ditampilkan</small></div>
-        <StallMap :stalls="db.lapak" :filter="stall => stallsFiltered.some(item => item.id === stall.id)" @select="ubah" />
+        <StallMap :stalls="db.lapak" :filter="stall => stallsFiltered.some(item => item.id === stall.id)" :dark-theme="themePreset === 'emerald-dark'" @select="ubah" />
       </div>
 
       <div v-else class="table-scroll">
@@ -133,7 +134,7 @@ const simpan = async () => {
           <div class="field"><label for="stall-rent-input">Sewa per 6 bulan</label><div class="currency-input"><span>Rp</span><input id="stall-rent-input" v-model.number="f.harga" :disabled="isSaving" type="number" min="1" step="1" inputmode="numeric" placeholder="0" required></div></div>
         </div>
         <div class="position-field"><div class="position-heading"><div><label>Posisi pada denah</label><small>Klik area denah untuk memindahkan penanda.</small></div><span>{{ f.kode || 'Lapak baru' }}</span></div>
-          <svg class="position-map" :class="{ disabled: isSaving }" viewBox="0 0 800 440" role="img" aria-label="Pilih lokasi lapak pada denah pasar" @click="!isSaving && pin($event)"><rect width="800" height="440" rx="12" fill="#f6f8f4"/><path d="M269 50v355M531 50v355M24 311h752" stroke="#e6ece3" stroke-width="18" stroke-linecap="round"/><text x="40" y="39">BLOK A</text><text x="300" y="39">BLOK B</text><text x="560" y="39">BLOK C</text><rect v-for="stall in db.lapak" :key="stall.id" :x="stall.x" :y="stall.y" :width="stall.w" :height="stall.h" rx="5" fill="#dce9d9" stroke="#fff" stroke-width="2"/><rect :x="f.x" :y="f.y" :width="f.w" :height="f.h" rx="6" fill="#6f946c" stroke="#fff" stroke-width="3"/><text class="position-code" :x="f.x + f.w / 2" :y="f.y + f.h / 2 + 3">{{ f.kode || '?' }}</text></svg>
+          <svg class="position-map" :class="{ disabled: isSaving, 'dark-theme': themePreset === 'emerald-dark' }" viewBox="0 0 800 440" role="img" aria-label="Pilih lokasi lapak pada denah pasar" @click="!isSaving && pin($event)"><rect width="800" height="440" rx="12" :fill="themePreset === 'emerald-dark' ? '#18181b' : '#f6f8f4'"/><path d="M269 50v355M531 50v355M24 311h752" :stroke="themePreset === 'emerald-dark' ? '#303036' : '#e6ece3'" stroke-width="18" stroke-linecap="round"/><text x="40" y="39">BLOK A</text><text x="300" y="39">BLOK B</text><text x="560" y="39">BLOK C</text><rect v-for="stall in db.lapak" :key="stall.id" :x="stall.x" :y="stall.y" :width="stall.w" :height="stall.h" rx="5" :fill="themePreset === 'emerald-dark' ? '#303036' : '#dce9d9'" :stroke="themePreset === 'emerald-dark' ? '#52525b' : '#fff'" stroke-width="2"/><rect :x="f.x" :y="f.y" :width="f.w" :height="f.h" rx="6" :fill="themePreset === 'emerald-dark' ? '#065f46' : '#6f946c'" :stroke="themePreset === 'emerald-dark' ? '#6ee7b7' : '#fff'" stroke-width="3"/><text class="position-code" :x="f.x + f.w / 2" :y="f.y + f.h / 2 + 3">{{ f.kode || '?' }}</text></svg>
         </div>
         <div v-if="isSaving" class="stall-save-progress" role="status" aria-label="Sedang menyimpan data lapak"><span></span></div>
         <p v-if="isSaving" class="stall-save-progress-label">Menyimpan perubahan lapak…</p>

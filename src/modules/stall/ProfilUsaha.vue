@@ -3,6 +3,7 @@ import { ref, computed } from 'vue'
 import { db } from '@/services/store'
 import { KOMODITAS } from '@/services/mock'
 import { useAuth } from '@/composables/useAuth'
+import { themePreset } from '@/composables/useTheme'
 import { toast } from '@/composables/useToast'
 import StallMap from '@/components/StallMap.vue'
 
@@ -165,7 +166,7 @@ const openingHours = stall => stall.jamBuka && stall.jamTutup ? `${stall.jamBuka
         <div><p class="section-kicker">LOKASI USAHA</p><h2>Lapak Anda di pasar</h2><p>Pilih penanda hijau untuk menemukan informasi lapak terkait.</p></div>
         <span class="map-owned-pill"><i></i>{{ ownedStalls.length }} lokasi</span>
       </header>
-      <StallMap :stalls="mapStalls" :selected="selectedMapStall" :filter="stall => stall.isOwned" legend-mode="owned" @select="selectStall(ownedStalls.find(item => item.kode === $event.kode))" />
+      <StallMap :stalls="mapStalls" :selected="selectedMapStall" :filter="stall => stall.isOwned" :dark-theme="themePreset === 'emerald-dark'" legend-mode="owned" @select="selectStall(ownedStalls.find(item => item.kode === $event.kode))" />
       <div v-if="!ownedStalls.length" class="map-empty-overlay">Lapak yang sudah aktif disewa akan ditandai di peta ini.</div>
       <div v-if="selectedMapStall" class="map-selection-summary"><span class="selection-pin" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M16 8.3c0 4.2-6 9.2-6 9.2S4 12.5 4 8.3a6 6 0 1 1 12 0Z"></path><circle cx="10" cy="8" r="2"></circle></svg></span><div><strong>{{ selectedMapStall.nama }}</strong><span>Lapak {{ selectedMapStall.kode }} · {{ selectedMapStall.lokasi }}</span></div><button type="button" @click="startEdit(ownedStalls.find(item => item.kode === selectedMapStall.kode))">Edit detail <span aria-hidden="true">→</span></button></div>
     </section>

@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { db } from '@/services/store'
 import { stalls } from '@/services/mock'
 import { useAuth } from '@/composables/useAuth'
+import { themePreset } from '@/composables/useTheme'
 import { toast } from '@/composables/useToast'
 import StallMap from '@/components/StallMap.vue'
 import Modal from '@/components/Modal.vue'
@@ -270,7 +271,7 @@ const closeSuccess = () => {
             <label v-else class="report-field other-location-field"><span class="field-label">Titik terdekat <small>(opsional)</small></span><input v-model="form.locationDetail" type="text" placeholder="Contoh: dekat lapak A-3 atau pintu masuk utara"></label>
             <details class="location-map-details">
               <summary><span class="map-summary-icon" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M16 8.3c0 4.2-6 9.2-6 9.2S4 12.5 4 8.3a6 6 0 1 1 12 0Z"></path><circle cx="10" cy="8" r="2"></circle></svg></span><span><strong>Perjelas titik pada denah pasar</strong><small>Opsional · pilih lapak atau lorong terdekat</small></span><span class="details-chevron" aria-hidden="true">⌄</span></summary>
-              <div class="location-map-content"><StallMap :stalls="stalls" :selected="selectedMapStall" @select="chooseMapStall" /><p v-if="selectedMapStall" class="map-selected-note">Lokasi ditandai: <strong>{{ selectedMapStall.kode }}</strong> · {{ selectedMapStall.lokasi }}</p></div>
+              <div class="location-map-content"><StallMap :stalls="stalls" :selected="selectedMapStall" :dark-theme="themePreset === 'emerald-dark'" @select="chooseMapStall" /><p v-if="selectedMapStall" class="map-selected-note">Lokasi ditandai: <strong>{{ selectedMapStall.kode }}</strong> · {{ selectedMapStall.lokasi }}</p></div>
             </details>
           </div>
         </section>
