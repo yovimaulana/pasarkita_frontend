@@ -207,7 +207,7 @@ watch(() => form.role, () => {
 </template>
 
 <style scoped>
-.register-screen { min-height:100svh; display:flex; flex-direction:column; padding:0 clamp(16px,4vw,62px); background:#edf1e9; color:#203128; }
+.register-screen { --page-dot-pattern:var(--page-dot-pattern-light); min-height:100svh; display:flex; flex-direction:column; padding:0 clamp(16px,4vw,62px); background-color:#edf1e9; background-image:var(--page-dot-pattern); background-size:24px 24px; color:#203128; }
 .register-topbar { display:flex; width:min(1240px,100%); align-items:center; justify-content:space-between; gap:15px; margin:0 auto; padding:18px 0 14px; }
 .register-brand { display:inline-flex; align-items:center; gap:9px; color:#21362a; font:800 21px/1 var(--f-d); letter-spacing:-.055em; text-decoration:none; }
 .register-brand i { color:#438251; font-style:normal; }

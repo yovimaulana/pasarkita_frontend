@@ -124,7 +124,7 @@ const updatePassword = () => {
 </template>
 
 <style scoped>
-.login-screen { --login-ink:#203128; --login-muted:#718073; --login-green:#326c45; --login-line:#e4e9e1; min-height:100svh; display:flex; flex-direction:column; padding:0 clamp(18px,5vw,76px); background:#edf1e9; color:var(--login-ink); }
+.login-screen { --login-ink:#203128; --login-muted:#718073; --login-green:#326c45; --login-line:#e4e9e1; --page-dot-pattern:var(--page-dot-pattern-light); min-height:100svh; display:flex; flex-direction:column; padding:0 clamp(18px,5vw,76px); background-color:#edf1e9; background-image:var(--page-dot-pattern); background-size:24px 24px; color:var(--login-ink); }
 .login-topbar { display:flex; width:min(1120px,100%); align-items:center; justify-content:space-between; gap:16px; margin:0 auto; padding:24px 0 18px; }
 .login-brand { display:inline-flex; align-items:center; gap:9px; color:#21362a; font:800 21px/1 var(--f-d); letter-spacing:-.055em; text-decoration:none; }
 .login-brand i { color:#438251; font-style:normal; }

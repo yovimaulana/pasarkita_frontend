@@ -8,7 +8,8 @@ import { db } from '@/services/store'
 import { RouterLink } from 'vue-router'
 import { themePreset } from '@/composables/useTheme'
 const route = useRoute()
-const stalls = ref([]), q = ref(typeof route.query.q === 'string' ? route.query.q : ''), kom = ref(''), mode = ref('tabel'), selectedStall = ref(null)
+const initialCategory = typeof route.query.kom === 'string' && Object.hasOwn(KOMODITAS, route.query.kom) ? route.query.kom : ''
+const stalls = ref([]), q = ref(typeof route.query.q === 'string' ? route.query.q : ''), kom = ref(initialCategory), mode = ref('tabel'), selectedStall = ref(null)
 onMounted(async () => {
   const masterStalls = await api.stalls()
   stalls.value = masterStalls.map(stall => {

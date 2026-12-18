@@ -102,9 +102,12 @@ const { user } = useAuth()
   --status-green-dark: #285d3d;
   --status-soft: #e8f1e7;
   --status-paper: #f7f8f3;
+  --page-dot-pattern: var(--page-dot-pattern-light);
   min-height: 100svh;
   padding: 0 clamp(24px, 5vw, 76px);
   background: var(--status-paper);
+  background-image: var(--page-dot-pattern);
+  background-size: 24px 24px;
   color: var(--status-ink);
 }
 

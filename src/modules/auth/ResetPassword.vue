@@ -139,7 +139,7 @@ const previous = () => {
 </template>
 
 <style scoped>
-.reset-screen { --ink:#203128; --muted:#536457; min-height:100svh; display:flex; flex-direction:column; padding:0 clamp(18px,5vw,76px); background:#edf1e9; color:var(--ink); }
+.reset-screen { --ink:#203128; --muted:#536457; --page-dot-pattern:var(--page-dot-pattern-light); min-height:100svh; display:flex; flex-direction:column; padding:0 clamp(18px,5vw,76px); background-color:#edf1e9; background-image:var(--page-dot-pattern); background-size:24px 24px; color:var(--ink); }
 .reset-topbar { display:flex; width:min(1120px,100%); align-items:center; justify-content:space-between; gap:16px; margin:0 auto; padding:24px 0 18px; }
 .reset-brand { display:inline-flex; align-items:center; gap:9px; color:#21362a; font:800 21px/1 var(--f-d); letter-spacing:-.055em; text-decoration:none; }
 .reset-brand svg { width:34px; height:34px; color:#3c744b; }
