@@ -102,12 +102,13 @@ const { user } = useAuth()
   --status-green-dark: #285d3d;
   --status-soft: #e8f1e7;
   --status-paper: #f7f8f3;
-  --page-dot-pattern: var(--page-dot-pattern-light);
+  --page-dot-pattern: var(--page-dot-pattern-fade);
   min-height: 100svh;
   padding: 0 clamp(24px, 5vw, 76px);
   background: var(--status-paper);
   background-image: var(--page-dot-pattern);
-  background-size: 24px 24px;
+  background-size: 24px 460px;
+  background-repeat: repeat-x;
   color: var(--status-ink);
 }
 
@@ -132,7 +133,7 @@ const { user } = useAuth()
 .primary-action:hover { background: var(--status-green-dark); transform: translateY(-2px); }
 .primary-action:hover span { transform: translateX(3px); }
 .response-note { color: var(--status-muted); font-size: .85rem; }
-.status-panel { padding: clamp(25px, 3vw, 37px); border-radius: 22px; background: #fff; animation: status-rise .65s .16s var(--ease-out) both; }
+.status-panel { padding: clamp(25px, 3vw, 37px); border-radius: 22px; background: #fff; box-shadow: var(--page-card-shadow); animation: status-rise .65s .16s var(--ease-out) both; }
 .panel-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .panel-heading h2 { color: var(--status-ink); font-size: 1.65rem; }
 .panel-summary { margin-top: 5px; color: var(--status-muted); font-size: .9rem; }

@@ -230,6 +230,8 @@ const submitSearch = () => {
   --icon-fish-bg:#dfedf0; --icon-grain-bg:#f3ecd5; --icon-spice-bg:#f8e2dc;
   --icon-textile-bg:#e3e9f0;
   color:var(--home-ink);
+  background-image:var(--page-dot-pattern);
+  background-size:24px 24px;
 }
 .home-icon-library { position:absolute; width:0; height:0; overflow:hidden; pointer-events:none; }
 .market-status { display:flex; align-items:center; gap:10px; margin:-18px 0 18px; color:#526354; font-size:13px; }
