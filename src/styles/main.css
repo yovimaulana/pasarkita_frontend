@@ -117,14 +117,16 @@ h1 { font-size: clamp(2.2rem, 4.2vw, 3.5rem); font-weight: 800; }
 h2 { font-size: 1.4rem; font-weight: 700; }
 h3 { font-size: 1.08rem; font-weight: 650; }
 main h1 { position: relative; isolation: isolate; }
-main h1::before { position: absolute; z-index: -1; top: -.58em; left: -.18em; width: clamp(240px, 40vw, 440px); height: 2.05em; border-radius: 61% 39% 49% 51% / 45% 58% 42% 55%; background: color-mix(in srgb, var(--daun-bg) 82%, var(--kunyit) 18%); content: ""; opacity: .78; pointer-events: none; transform: rotate(-5deg); }
-main h1::after { position: absolute; z-index: -1; top: -.64em; left: clamp(7rem, 28vw, 14rem); width: .9em; height: .4em; border-radius: 100% 0 100% 0; background: var(--select); box-shadow: .34em .24em 0 -.12em var(--daun); content: ""; opacity: .9; pointer-events: none; transform: rotate(-28deg); }
+main h1::before { position: absolute; z-index: -1; top: .1em; left: -.14em; width: clamp(220px, 28vw, 340px); height: .9em; border-radius: 61% 39% 49% 51% / 45% 58% 42% 55%; background: color-mix(in srgb, var(--daun-bg) 82%, var(--kunyit) 18%); content: ""; opacity: .78; pointer-events: none; transform: rotate(-2deg); }
+main h1::after { position: absolute; z-index: -1; top: -.18em; left: clamp(15rem, 35vw, 18rem); width: .8em; height: .36em; border-radius: 100% 0 100% 0; background: var(--select); box-shadow: .34em .24em 0 -.12em var(--daun); content: ""; opacity: .9; pointer-events: none; transform: rotate(-28deg); }
+.market-home h1::before, .register-story h1::before, .reset-story h1::before { top: -.58em; left: -.18em; width: clamp(240px, 40vw, 440px); height: 2.05em; transform: rotate(-5deg); }
+.market-home h1::after, .register-story h1::after, .reset-story h1::after { top: -.64em; left: clamp(7rem, 28vw, 14rem); width: .9em; height: .4em; }
 .register-story h1::before, .reset-story h1::before { background: var(--daun); }
 :root[data-color-theme='emerald-dark'] .register-story h1::before,
 :root[data-color-theme='emerald-dark'] .reset-story h1::before { background: var(--daun-bg); }
 @media (max-width: 700px) {
-  main h1::before { top: -.2em; height: 1.8em; }
-  main h1::after { top: -.2em; left: clamp(7rem, 34vw, 10rem); width: .78em; }
+  .market-home h1::before, .register-story h1::before, .reset-story h1::before { top: -.2em; height: 1.8em; }
+  .market-home h1::after, .register-story h1::after, .reset-story h1::after { top: -.2em; left: clamp(7rem, 34vw, 10rem); width: .78em; }
 }
 p { margin: 0; }
 
