@@ -155,7 +155,7 @@ p { margin: 0; }
 .logout-button { margin-left: auto; padding: 6px 0 6px 8px; border: 0; background: none; color: var(--ink2); font-size: .76rem; }
 .account-signin { width: 100%; }
 .main { width: 100%; max-width: 1600px; min-width: 0; margin-inline: auto; padding: 35px clamp(24px, 4vw, 58px) 64px; background-image: var(--page-dot-pattern-fade); background-size: 24px 460px; background-repeat: repeat-x; }
-.main:has(.market-home) { background-image: none; }
+.main:has(.market-home) { background-image: var(--page-dot-pattern); background-size: 24px 24px; background-repeat: repeat; }
 main :is(.card, [class~="card"], [class$="-card"], [class*="-card "], [class$="-panel"], [class*="-panel "], [class$="-ticket"], [class*="-ticket "], article, .market-overview, .market-board) { box-shadow: var(--page-card-shadow); /* taste-skill-ignore: user-requested card elevation. */ }
 .mobile-bar { display: none; }
 .mobile-login-link { display: inline-flex; min-height: 44px; align-items: center; padding: 0 14px; border-radius: 9px; background: var(--daun); color: var(--button-ink); font-size: .82rem; font-weight: 700; text-decoration: none; }
