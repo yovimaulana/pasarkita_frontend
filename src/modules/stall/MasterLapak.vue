@@ -169,9 +169,9 @@ const simpan = async () => {
 .overview-stat { position: relative; flex-wrap: wrap; gap: 0 8px; border-top: 0; border-bottom: 0; border-left: 0; background: #fff; text-align: left; cursor: pointer; transition: background .16s ease; }
 .overview-stat:hover { background: #fbfcfa; }
 .overview-stat:last-child { border-right: 0; }
-.stat-indicator { width: 7px; height: 7px; border-radius: 50%; background: #79a276; }
-.stat-booked .stat-indicator { background: #c49a4a; }
-.stat-not_available .stat-indicator { background: #98a199; }
+.stat-indicator { width: 7px; height: 7px; border-radius: 50%; background: var(--kosong-bar); }
+.stat-booked .stat-indicator { background: var(--disewa-bar); }
+.stat-not_available .stat-indicator { background: var(--tutup-bar); }
 .stat-label { color: #788479; font-size: .72rem; letter-spacing: 0; }
 .overview-stat strong { width: 100%; margin: 5px 0 0 15px; color: var(--stall-ink); font-size: 1.18rem; line-height: 1; }
 .stat-hint { width: 100%; margin: 4px 0 0 15px; color: #9aa39a; font-size: .67rem; }
@@ -190,7 +190,7 @@ const simpan = async () => {
 .search-box input::-webkit-search-cancel-button { cursor: pointer; }
 .status-filters { display: flex; gap: 3px; padding: 3px; border-radius: 9px; background: #f4f6f2; }
 .status-filters button { min-height: 31px; padding: 5px 11px; border: 0; border-radius: 7px; background: transparent; color: #7c877d; font-size: .72rem; font-weight: 600; white-space: nowrap; transition: background .16s ease, color .16s ease, box-shadow .16s ease; }
-.status-filters button.active { background: #fff; color: #365b3c; box-shadow: 0 1px 3px #20302012; }
+.status-filters button.active { background: var(--kosong-bg); color: var(--ink); box-shadow: 0 1px 3px #20302012; }
 .table-scroll { overflow-x: auto; }
 .stall-table { width: 100%; border-collapse: collapse; text-align: left; }
 .stall-table th { padding: 12px 12px; border-bottom: 1px solid #e9ece7; color: #889288; font-size: .64rem; font-weight: 700; letter-spacing: .075em; text-transform: uppercase; white-space: nowrap; }
@@ -203,12 +203,12 @@ const simpan = async () => {
 .tenant-name { display: block; margin-top: 2px; color: #909a91; font-size: .68rem; }
 .location-cell { color: #788479 !important; font-size: .76rem !important; }
 .type-chip { display: inline-flex; padding: 4px 8px; border: 1px solid #e9ede7; border-radius: 6px; background: #fafbf9; color: #667267; font-size: .7rem; }
-.status-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 6px; background: #edf4eb; color: #527353; font-size: .69rem; font-weight: 650; }
-.status-chip i { width: 6px; height: 6px; border-radius: 50%; background: #739a70; }
-.status-chip.status-booked { background: #faf3e4; color: #92743a; }
-.status-chip.status-booked i { background: #c39a4b; }
-.status-chip.status-not_available { background: #f0f2ef; color: #748075; }
-.status-chip.status-not_available i { background: #9aa39a; }
+.status-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 6px; background: var(--kosong-bg); color: var(--ink); font-size: .69rem; font-weight: 650; }
+.status-chip i { width: 6px; height: 6px; border-radius: 50%; background: var(--kosong-bar); }
+.status-chip.status-booked { background: var(--disewa-bg); }
+.status-chip.status-booked i { background: var(--disewa-bar); }
+.status-chip.status-not_available { background: var(--tutup-bg); }
+.status-chip.status-not_available i { background: var(--tutup-bar); }
 .rent-cell { color: #344b38 !important; font-variant-numeric: tabular-nums; font-weight: 650; }
 .action-cell { text-align: right; }
 .edit-button { padding: 6px 8px; border: 0; border-radius: 6px; background: transparent; color: #527557; font-size: .74rem; font-weight: 650; transition: background .16s ease; }

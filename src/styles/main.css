@@ -19,6 +19,18 @@
   --daun-dark: #285d3d;
   --daun-bg: #e6f1e7;
   --daun-soft: #f0f6ef;
+  --kosong-bg: #D3F0E0;
+  --kosong-bar: #1F9D63;
+  --disewa-bg: #DFE5EE;
+  --disewa-bar: #5E6F8C;
+  --tutup-bg: #EBEDEE;
+  --tutup-bg-2: #DDE0E2;
+  --tutup-bar: #9AA1A6;
+  --select: #E8920C;
+  --select-ring: rgba(232, 146, 12, 0.25);
+  --owned-marker: #39744f;
+  --payment-marker: #b7792d;
+  --application-marker: #5277a4;
   --warn-bg: #fff4d7;
   --warn-ink: #745a1b;
   --bad-bg: #fbe9e4;
@@ -49,6 +61,18 @@
   --daun-dark: #10b981;
   --daun-bg: #18382e;
   --daun-soft: #1e1e22;
+  --kosong-bg: #18382e;
+  --kosong-bar: #34d399;
+  --disewa-bg: #263547;
+  --disewa-bar: #93c5fd;
+  --tutup-bg: #303036;
+  --tutup-bg-2: #3f3f46;
+  --tutup-bar: #a1a1aa;
+  --select: #E8920C;
+  --select-ring: rgba(232, 146, 12, 0.25);
+  --owned-marker: #34d399;
+  --payment-marker: #fbbf24;
+  --application-marker: #93c5fd;
   --warn-bg: #3b321c;
   --warn-ink: #f4d98d;
   --bad-bg: #3b2425;
@@ -345,9 +369,9 @@ button, .nav-link { -webkit-user-select: none; user-select: none; }
 :root[data-color-theme='emerald-dark'] .main .commodity-tag { background: #2e2e34; color: var(--ink); }
 :root[data-color-theme='emerald-dark'] .main .detail-hero { border-color: var(--line); background: var(--card); }
 :root[data-color-theme='emerald-dark'] .main .detail-avatar { border-color: var(--line); background: var(--daun-bg); }
-:root[data-color-theme='emerald-dark'] .main .detail-status.available { border-color: #235d46; background: #18382e; color: #34d399; }
-:root[data-color-theme='emerald-dark'] .main .detail-status.booked { border-color: #5a4822; background: #3b321c; color: #f4d98d; }
-:root[data-color-theme='emerald-dark'] .main .detail-status.closed { border-color: var(--line); background: #2e2e34; color: var(--ink2); }
+:root[data-color-theme='emerald-dark'] .main .detail-status.available { border-color: var(--kosong-bg); background: var(--kosong-bg); color: var(--ink); }
+:root[data-color-theme='emerald-dark'] .main .detail-status.booked { border-color: var(--disewa-bg); background: var(--disewa-bg); color: var(--ink); }
+:root[data-color-theme='emerald-dark'] .main .detail-status.closed { border-color: var(--tutup-bg); background: var(--tutup-bg); color: var(--ink); }
 :root[data-color-theme='emerald-dark'] .main .detail-tags span { border-color: var(--line); background: var(--card); color: var(--ink2); }
 :root[data-color-theme='emerald-dark'] .main .hours-card { border-color: var(--line); }
 @media (prefers-reduced-motion: reduce) {
@@ -363,8 +387,8 @@ button, .nav-link { -webkit-user-select: none; user-select: none; }
 :root[data-color-theme='emerald-dark'] .market-map-page .overview-item { border-color:#3a3a40; }
 :root[data-color-theme='emerald-dark'] .market-map-page .overview-mark.total-mark,
 :root[data-color-theme='emerald-dark'] .market-map-page .scope-dot { background:#a1a1aa; }
-:root[data-color-theme='emerald-dark'] .market-map-page .overview-mark.open-mark { background:#34d399; }
-:root[data-color-theme='emerald-dark'] .market-map-page .overview-mark.rented-mark { background:#fbbf24; }
+:root[data-color-theme='emerald-dark'] .market-map-page .overview-mark.open-mark { background:var(--kosong-bar); }
+:root[data-color-theme='emerald-dark'] .market-map-page .overview-mark.rented-mark { background:var(--disewa-bar); }
 :root[data-color-theme='emerald-dark'] .market-map-page .map-search { border-color:#3a3a40; background:#18181b; }
 :root[data-color-theme='emerald-dark'] .main .market-map-page .map-search input { border:0; background:transparent; color:#f4f4f5; }
 :root[data-color-theme='emerald-dark'] .market-map-page .map-search svg { stroke:#a1a1aa; }
@@ -375,18 +399,18 @@ button, .nav-link { -webkit-user-select: none; user-select: none; }
 :root[data-color-theme='emerald-dark'] .market-map-page .block-filter,
 :root[data-color-theme='emerald-dark'] .market-map-page .status-filter { color:#d4d4d8; }
 :root[data-color-theme='emerald-dark'] .market-map-page .block-filter.active,
-:root[data-color-theme='emerald-dark'] .market-map-page .status-filter.active { border-color:#23654e; background:#18382e; color:#34d399; }
-:root[data-color-theme='emerald-dark'] .market-map-page .filter-indicator.available { background:#34d399; }
-:root[data-color-theme='emerald-dark'] .market-map-page .filter-indicator.booked { background:#fbbf24; }
-:root[data-color-theme='emerald-dark'] .market-map-page .filter-indicator.closed { background:#a1a1aa; }
-:root[data-color-theme='emerald-dark'] .market-map-page .map-live-label { border-color:#315242; background:#18382e; color:#d4d4d8; }
-:root[data-color-theme='emerald-dark'] .market-map-page .map-live-label i { background:#34d399; }
+:root[data-color-theme='emerald-dark'] .market-map-page .status-filter.active { border-color:var(--kosong-bar); background:var(--kosong-bg); color:var(--ink); }
+:root[data-color-theme='emerald-dark'] .market-map-page .filter-indicator.available { background:var(--kosong-bar); }
+:root[data-color-theme='emerald-dark'] .market-map-page .filter-indicator.booked { background:var(--disewa-bar); }
+:root[data-color-theme='emerald-dark'] .market-map-page .filter-indicator.closed { background:var(--tutup-bar); }
+:root[data-color-theme='emerald-dark'] .market-map-page .map-live-label { border-color:var(--kosong-bg); background:var(--kosong-bg); color:var(--ink); }
+:root[data-color-theme='emerald-dark'] .market-map-page .map-live-label i { background:var(--kosong-bar); }
 :root[data-color-theme='emerald-dark'] .market-map-page .detail-panel-topline,
 :root[data-color-theme='emerald-dark'] .market-map-page .stall-subtitle span { color:#a1a1aa; }
-:root[data-color-theme='emerald-dark'] .market-map-page .selected-stall-code { border-color:#315242; background:#18382e; color:#34d399; }
-:root[data-color-theme='emerald-dark'] .market-map-page .stall-status.available { border-color:#23654e; background:#18382e; color:#6ee7b7; }
-:root[data-color-theme='emerald-dark'] .market-map-page .stall-status.booked { border-color:#65501e; background:#3b321c; color:#fcd34d; }
-:root[data-color-theme='emerald-dark'] .market-map-page .stall-status.closed { border-color:#3a3a40; background:#303036; color:#d4d4d8; }
+:root[data-color-theme='emerald-dark'] .market-map-page .selected-stall-code { border-color:var(--kosong-bg); background:var(--kosong-bg); color:var(--ink); }
+:root[data-color-theme='emerald-dark'] .market-map-page .stall-status.available { border-color:var(--kosong-bg); background:var(--kosong-bg); color:var(--ink); }
+:root[data-color-theme='emerald-dark'] .market-map-page .stall-status.booked { border-color:var(--disewa-bg); background:var(--disewa-bg); color:var(--ink); }
+:root[data-color-theme='emerald-dark'] .market-map-page .stall-status.closed { border-color:var(--tutup-bg); background:var(--tutup-bg); color:var(--ink); }
 :root[data-color-theme='emerald-dark'] .market-map-page .detail-divider { background:#3a3a40; }
 :root[data-color-theme='emerald-dark'] .market-map-page .stall-commodities span { border-color:#3a3a40; background:#27272c; color:#d4d4d8; }
 :root[data-color-theme='emerald-dark'] .market-map-page .hours-card { border-color:#315242; background:#18382e; }
@@ -402,7 +426,7 @@ button, .nav-link { -webkit-user-select: none; user-select: none; }
 :root[data-color-theme='emerald-dark'] .market-map-page .map-help .help-icon { border-color:#3a3a40; color:#6ee7b7; }
 :root[data-color-theme='emerald-dark'] .market-map-page .map-footnote { color:#a1a1aa; }
 :root[data-color-theme='emerald-dark'] .market-map-page .block-filter:hover,
-:root[data-color-theme='emerald-dark'] .market-map-page .status-filter:hover { background:#27272c; color:#6ee7b7; }
+:root[data-color-theme='emerald-dark'] .market-map-page .status-filter:hover { background:var(--kosong-bg); color:var(--ink); }
 :root[data-color-theme='emerald-dark'] .market-map-page .detail-dismiss { border-color:#3a3a40; background:#1e1e22; color:#d4d4d8; }
 :root[data-color-theme='emerald-dark'] .market-map-page .clear-search:hover,
 :root[data-color-theme='emerald-dark'] .market-map-page .detail-dismiss:hover { background:#303036; color:#f4f4f5; }

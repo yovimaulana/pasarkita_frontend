@@ -87,7 +87,7 @@ const clearFilters = () => { query.value = ''; activeStatus.value = 'ALL'; activ
           <div><h2>Denah lapak</h2><p>{{ filteredStalls.length }} dari {{ stalls.length }} lapak ditampilkan</p></div>
           <span class="map-live-label"><i></i> Peta interaktif</span>
         </header>
-        <StallMap :stalls="filteredStalls" :selected="sel" :dark-theme="themePreset === 'emerald-dark'" :selected-color="themePreset === 'emerald-dark' ? '#065f46' : '#dbeafe'" scroll-hint entrance-arrows @select="sel = $event" />
+        <StallMap :stalls="stalls" :filter="stall => filteredStalls.some(item => item.id === stall.id)" :selected="sel" :dark-theme="themePreset === 'emerald-dark'" scroll-hint entrance-arrows @select="sel = $event" />
         <div class="map-help"><span class="help-icon" aria-hidden="true">↖</span><p>Pilih salah satu lapak pada denah untuk melihat informasi lengkapnya.</p></div>
         <div v-if="!filteredStalls.length" class="map-empty-overlay" role="status">
           <div class="empty-map-icon" aria-hidden="true">⌕</div><strong>Lapak tidak ditemukan</strong><span>Coba ubah kata kunci atau filter pencarian.</span>
@@ -95,7 +95,7 @@ const clearFilters = () => { query.value = ''; activeStatus.value = 'ALL'; activ
         </div>
       </section>
 
-      <aside class="stall-detail-panel" aria-live="polite" aria-label="Detail lapak terpilih">
+      <aside class="stall-detail-panel" :class="{ 'has-selected-stall': !!sel }" aria-live="polite" aria-label="Detail lapak terpilih">
         <template v-if="sel">
           <div class="detail-panel-topline"><span>DETAIL LAPAK</span><button class="detail-dismiss" type="button" aria-label="Hapus pilihan lapak" @click="sel = null">×</button></div>
           <div class="selected-stall-heading">
@@ -154,8 +154,8 @@ const clearFilters = () => { query.value = ''; activeStatus.value = 'ALL'; activ
 .overview-item div span { color: var(--ink2); font-size: .75rem; }
 .overview-mark { width: 9px; height: 9px; border-radius: 50%; }
 .total-mark { background: #849584; }
-.open-mark { background: #4c8757; }
-.rented-mark { background: #c49336; }
+.open-mark { background: var(--kosong-bar); }
+.rented-mark { background: var(--disewa-bar); }
 .overview-scope { display: flex; align-items: center; gap: 7px; margin-left: auto; padding-left: 18px; color: var(--ink2); font-size: .79rem; }
 .scope-dot { width: 6px; height: 6px; border-radius: 50%; background: #98a596; }
 .map-filter-panel { display: flex; min-width: 0; align-items: center; gap: 12px; padding: 11px 13px; border: 1px solid var(--map-border); border-radius: 14px; background: #fff; }
@@ -170,20 +170,20 @@ const clearFilters = () => { query.value = ''; activeStatus.value = 'ALL'; activ
 .filter-label { margin-right: 3px; color: var(--ink2); font-size: .76rem; }
 .block-filter, .status-filter { display: inline-flex; min-height: 32px; align-items: center; justify-content: center; gap: 6px; padding: 5px 9px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: #69766b; font-size: .75rem; font-weight: 550; white-space: nowrap; }
 .block-filter { min-width: 31px; }
-.block-filter.active, .status-filter.active { border-color: #dce8da; background: var(--daun-soft); color: var(--daun-dark); font-weight: 650; }
+.block-filter.active, .status-filter.active { border-color: var(--kosong-bar); background: var(--kosong-bg); color: var(--ink); font-weight: 650; }
 .filter-status { padding-left: 8px; border-left: 1px solid var(--map-border); }
 .filter-indicator { width: 7px; height: 7px; border-radius: 50%; }
-.filter-indicator.available { background: #4c8757; }
-.filter-indicator.booked { background: #c49336; }
-.filter-indicator.closed { background: #9aa39a; }
+.filter-indicator.available { background: var(--kosong-bar); }
+.filter-indicator.booked { background: var(--disewa-bar); }
+.filter-indicator.closed { background: var(--tutup-bar); }
 .map-workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 350px); align-items: stretch; gap: 18px; }
 .map-panel, .stall-detail-panel { position: relative; min-width: 0; overflow: hidden; border: 1px solid var(--map-border); border-radius: 16px; background: #fff; }
 .map-panel { padding: 0 17px 14px; }
 .map-panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 3px 12px; }
 .map-panel-heading h2 { font-size: 1rem; letter-spacing: -.015em; }
 .map-panel-heading p { margin-top: 2px; color: var(--ink2); font-size: .74rem; }
-.map-live-label { display: inline-flex; flex: none; align-items: center; gap: 6px; padding: 5px 8px; border: 1px solid #e3eae1; border-radius: 999px; background: #fafcf9; color: #657365; font-size: .68rem; }
-.map-live-label i { width: 6px; height: 6px; border-radius: 50%; background: #5a9560; }
+.map-live-label { display: inline-flex; flex: none; align-items: center; gap: 6px; padding: 5px 8px; border: 1px solid var(--kosong-bg); border-radius: 999px; background: var(--kosong-bg); color: var(--ink); font-size: .68rem; }
+.map-live-label i { width: 6px; height: 6px; border-radius: 50%; background: var(--kosong-bar); }
 .map-help { display: flex; align-items: center; gap: 8px; margin: 10px 3px 0; color: var(--ink2); }
 .map-help p { font-size: .74rem; }
 .help-icon { display: grid; width: 20px; height: 20px; flex: none; place-items: center; border: 1px solid var(--line); border-radius: 50%; color: var(--daun-dark); font-size: .75rem; }
@@ -193,15 +193,19 @@ const clearFilters = () => { query.value = ''; activeStatus.value = 'ALL'; activ
 .map-empty-overlay > span { color: var(--ink2); font-size: .8rem; }
 .clear-filters { margin-top: 4px; padding: 7px 11px; border: 1px solid var(--line-strong); border-radius: 8px; background: white; color: var(--daun-dark); font-size: .78rem; font-weight: 600; }
 .stall-detail-panel { min-height: 450px; padding: 21px 20px; }
+.stall-detail-panel.has-selected-stall::before { position: absolute; top: 0; bottom: 0; left: 0; width: 4px; background: var(--select); content: ''; }
 .detail-panel-topline { display: flex; align-items: center; justify-content: space-between; color: #89948a; font-size: .65rem; font-weight: 700; letter-spacing: .1em; }
 .detail-dismiss { width: 29px; height: 29px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: #fff; color: var(--ink2); font-size: 1.15rem; line-height: 1; }
 .selected-stall-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 17px; }
-.selected-stall-code { padding: 5px 9px; border: 1px solid #dce8da; border-radius: 7px; background: var(--daun-soft); color: var(--daun-dark); font-size: .77rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.selected-stall-code { padding: 5px 9px; border: 1px solid var(--kosong-bg); border-radius: 7px; background: var(--kosong-bg); color: var(--ink); font-size: .77rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .stall-status { display: inline-flex; align-items: center; gap: 6px; padding: 5px 8px; border: 1px solid transparent; border-radius: 999px; font-size: .7rem; font-weight: 650; }
 .stall-status i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.stall-status.available { border-color: #d7e8d6; background: #e9f4e8; color: #356a43; }
-.stall-status.booked { border-color: #efe2b9; background: #fff6dc; color: #745a1b; }
-.stall-status.closed { border-color: var(--line); background: #f0f2ee; color: #68756b; }
+.stall-status.available { background: var(--kosong-bg); color: var(--ink); }
+.stall-status.available i { background: var(--kosong-bar); }
+.stall-status.booked { background: var(--disewa-bg); color: var(--ink); }
+.stall-status.booked i { background: var(--disewa-bar); }
+.stall-status.closed { background: var(--tutup-bg); color: var(--ink); }
+.stall-status.closed i { background: var(--tutup-bar); }
 .stall-owner { margin-top: 12px; overflow-wrap: anywhere; font-size: 1.42rem; letter-spacing: -.035em; }
 .stall-subtitle { margin-top: 5px; color: var(--ink2); font-size: .8rem; }
 .stall-subtitle span { padding-inline: 3px; color: #a0aaa0; }
@@ -235,7 +239,7 @@ const clearFilters = () => { query.value = ''; activeStatus.value = 'ALL'; activ
 .empty-state-hint span { color: #94a093; font-size: .67rem; font-variant-numeric: tabular-nums; }
 .map-footnote { color: #89948a; font-size: .72rem; }
 @media (hover: hover) and (pointer: fine) {
-  .block-filter:hover, .status-filter:hover { background: #f4f7f2; color: var(--daun-dark); }
+  .block-filter:hover, .status-filter:hover { background: var(--kosong-bg); color: var(--ink); }
   .detail-dismiss:hover, .clear-search:hover { background: var(--raised); color: var(--ink-strong); }
   .clear-filters:hover { background: var(--daun-soft); }
 }

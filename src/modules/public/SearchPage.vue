@@ -30,7 +30,7 @@ const openingHours = stall => stall.jamBuka && stall.jamTutup ? `${stall.jamBuka
     <div class="field" style="flex:1;min-width:160px;margin:0"><select v-model="kom" aria-label="Komoditas"><option value="">Semua komoditas</option><option v-for="(_, k) in KOMODITAS" :key="k">{{ k }}</option></select></div>
     <button class="btn ghost" @click="mode = mode === 'tabel' ? 'peta' : 'tabel'; selectedStall = null">Lihat {{ mode === 'tabel' ? 'peta' : 'tabel' }}</button>
   </div>
-  <StallMap v-if="mode === 'peta'" :stalls="stalls" :selected="selectedStall" :filter="match" :dark-theme="themePreset === 'emerald-dark'" :selected-color="themePreset === 'emerald-dark' ? '#065f46' : '#dbeafe'" legend-top scroll-hint entrance-arrows @select="selectedStall = $event" />
+  <StallMap v-if="mode === 'peta'" :stalls="stalls" :selected="selectedStall" :filter="match" :dark-theme="themePreset === 'emerald-dark'" legend-top scroll-hint entrance-arrows @select="selectedStall = $event" />
   <Modal :open="!!selectedStall" :title="`Detail lapak ${selectedStall?.kode || ''}`" @close="selectedStall = null">
     <article v-if="selectedStall" class="stall-detail">
       <header class="detail-hero">
@@ -159,9 +159,12 @@ const openingHours = stall => stall.jamBuka && stall.jamTutup ? `${stall.jamBuka
 .detail-code { display: block; margin-top: 3px; color: var(--ink2); font-size: .78rem; }
 .detail-status { display: inline-flex; flex: none; align-items: center; gap: 6px; padding: 6px 9px; border: 1px solid transparent; border-radius: 999px; font-size: .72rem; font-weight: 650; }
 .detail-status i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.detail-status.available { border-color: #d7e8d6; background: #e9f4e8; color: #356a43; }
-.detail-status.booked { border-color: #efe2b9; background: #fff6dc; color: #745a1b; }
-.detail-status.closed { border-color: var(--line); background: #f0f2ee; color: #68756b; }
+.detail-status.available { background: var(--kosong-bg); color: var(--ink); }
+.detail-status.available i { background: var(--kosong-bar); }
+.detail-status.booked { background: var(--disewa-bg); color: var(--ink); }
+.detail-status.booked i { background: var(--disewa-bar); }
+.detail-status.closed { background: var(--tutup-bg); color: var(--ink); }
+.detail-status.closed i { background: var(--tutup-bar); }
 .detail-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .detail-fact { display: grid; min-width: 0; gap: 5px; padding: 0 2px; }
 .fact-label { color: var(--ink2); font-size: .76rem; }

@@ -194,7 +194,7 @@ const confirmApplication = async () => {
     <div class="apply-layout">
       <section class="apply-map-section" aria-label="Pilih lokasi lapak">
         <div class="section-title-row"><div><p class="section-eyebrow">LANGKAH 1</p><h2>Pilih lokasi lapak</h2></div><span class="map-instruction">{{ hasActiveApplication ? 'Lapak berwarna biru adalah pengajuan Anda' : 'Pilih lapak hijau yang tersedia' }}</span></div>
-        <StallMap :stalls="filteredStalls" :selected="sel" :dark-theme="themePreset === 'emerald-dark'" :legend-mode="hasActiveApplication ? 'my-application' : undefined" legend-top @select="pick" />
+        <StallMap :stalls="stalls" :filter="stall => filteredStalls.some(item => item.id === stall.id)" :selected="sel" :dark-theme="themePreset === 'emerald-dark'" :legend-mode="hasActiveApplication ? 'my-application' : undefined" legend-top @select="pick" />
         <p v-if="!rangeInvalid && !filteredStalls.length" class="no-stalls-message">Tidak ada lapak yang sesuai dengan filter. Coba atur ulang tipe atau rentang harga.</p>
       </section>
 
