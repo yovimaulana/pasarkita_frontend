@@ -3,10 +3,10 @@ import { ref, watch } from 'vue'
 const STORAGE_KEY = 'pasarkita-font-preset'
 const FONT_SIZE_STORAGE_KEY = 'pasarkita-font-size-preset'
 export const FONT_PRESETS = [
-  { id: 'default', label: 'Default', body: 'Instrument Sans', heading: 'Bricolage Grotesque' },
+  { id: 'default', label: 'Nunito Sans + Poppins', body: 'Nunito Sans', heading: 'Poppins' },
+  { id: 'classic', label: 'Instrument Sans + Bricolage Grotesque', body: 'Instrument Sans', heading: 'Bricolage Grotesque' },
   { id: 'alternate', label: 'Open Sans + Montserrat', body: 'Open Sans', heading: 'Montserrat' },
-  { id: 'plus-jakarta', label: 'Inter + Plus Jakarta Sans', body: 'Inter', heading: 'Plus Jakarta Sans' },
-  { id: 'poppins', label: 'Nunito Sans + Poppins', body: 'Nunito Sans', heading: 'Poppins' }
+  { id: 'plus-jakarta', label: 'Inter + Plus Jakarta Sans', body: 'Inter', heading: 'Plus Jakarta Sans' }
 ]
 const presetIds = new Set(FONT_PRESETS.map(preset => preset.id))
 const storedPreset = localStorage.getItem(STORAGE_KEY)

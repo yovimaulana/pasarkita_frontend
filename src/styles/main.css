@@ -24,8 +24,8 @@
   --bad-bg: #fbe9e4;
   --bad-ink: #923d30;
   --r: 16px;
-  --f-d: 'Bricolage Grotesque', system-ui, sans-serif;
-  --f-b: 'Instrument Sans', system-ui, sans-serif;
+  --f-d: 'Poppins', system-ui, sans-serif;
+  --f-b: 'Nunito Sans', system-ui, sans-serif;
   --ease-out: cubic-bezier(.22, 1, .36, 1);
   --t-fast: 140ms;
   --t-ui: 190ms;
@@ -58,13 +58,13 @@
   --f-d: 'Montserrat', system-ui, sans-serif;
   --f-b: 'Open Sans', system-ui, sans-serif;
 }
+:root[data-font-preset='classic'] {
+  --f-d: 'Bricolage Grotesque', system-ui, sans-serif;
+  --f-b: 'Instrument Sans', system-ui, sans-serif;
+}
 :root[data-font-preset='plus-jakarta'] {
   --f-d: 'Plus Jakarta Sans', system-ui, sans-serif;
   --f-b: 'Inter', system-ui, sans-serif;
-}
-:root[data-font-preset='poppins'] {
-  --f-d: 'Poppins', system-ui, sans-serif;
-  --f-b: 'Nunito Sans', system-ui, sans-serif;
 }
 :root[data-font-size='small'] { --font-size-scale: .9; }
 :root[data-font-size='large'] { --font-size-scale: 1.1; }
